@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestor de Demandas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Mobile overlay -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Sidebar de Espaços / Setores -->
+    <aside class="sidebar" id="sidebar" aria-label="Espaços por setor">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="18" rx="1.5" />
+              <rect x="14" y="3" width="7" height="11" rx="1.5" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-title">ATIVMOB</span>
+            <span class="brand-sub">Gestor de Demandas</span>
+          </div>
+        </div>
+        <button type="button" class="icon-btn sidebar-collapse-btn" id="btnToggleSidebar" title="Recolher/Expandir menu" aria-label="Recolher menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Visão Consolidada</div>
+        <button type="button" class="sector-nav-item" id="navAllSectors" data-sector="all">
+          <span class="sector-nav-left">
+            <span class="sector-icon-wrap sector-icon-all">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+              </svg>
+            </span>
+            <span class="sector-nav-name">Visão Geral (Todos)</span>
+          </span>
+          <span class="sector-count" id="countAllSectors">0</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section sidebar-sectors-wrap">
+        <div class="sidebar-label-row">
+          <span class="sidebar-label">Espaços / Setores</span>
+          <button type="button" class="btn-text-xs" id="btnNewSector" title="Criar novo espaço/setor">+ Novo</button>
+        </div>
+        <nav class="sector-list" id="sectorList" aria-label="Lista de setores"></nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="sidebar-action-btn" id="btnOpenTeam">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Equipe (<span id="teamCountBadge">1</span>)</span>
+        </button>
+
+        <div class="sidebar-backup-row">
+          <button type="button" class="sidebar-mini-btn" id="btnExportJson" title="Exportar backup em JSON">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Exportar</span>
+          </button>
+          <button type="button" class="sidebar-mini-btn" id="btnImportJson" title="Importar backup JSON">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <span>Importar</span>
+          </button>
+          <input type="file" id="importFileInput" accept="application/json" hidden />
+        </div>
+      </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <main class="main-area">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn mobile-menu-btn" id="btnMobileMenu" aria-label="Abrir menu de setores">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div class="current-sector-heading">
+            <div class="current-sector-title-row">
+              <span class="sector-header-dot" id="headerSectorDot"></span>
+              <h1 id="headerSectorTitle">Suporte Geral</h1>
+              <button type="button" class="btn-ghost-sm" id="btnEditCurrentSector" title="Editar configurações deste setor">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+                <span>Editar Setor</span>
+              </button>
+            </div>
+            <p class="current-sector-desc" id="headerSectorDesc">Atendimentos técnicos, dúvidas de uso e treinamentos da plataforma.</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="view-switcher" role="tablist" aria-label="Modo de visualização">
+            <button type="button" class="view-tab active" id="btnViewKanban" role="tab" aria-selected="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="5" height="18" rx="1" />
+                <rect x="10" y="3" width="5" height="12" rx="1" />
+                <rect x="17" y="3" width="4" height="15" rx="1" />
+              </svg>
+              <span>Kanban</span>
+            </button>
+            <button type="button" class="view-tab" id="btnViewList" role="tab" aria-selected="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3" y1="6" x2="3.01" y2="6" />
+                <line x1="3" y1="12" x2="3.01" y2="12" />
+                <line x1="3" y1="18" x2="3.01" y2="18" />
+              </svg>
+              <span>Lista</span>
+            </button>
+            <button type="button" class="view-tab" id="btnViewCalendar" role="tab" aria-selected="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+              <span>Calendário</span>
+            </button>
+          </div>
+
+          <button type="button" class="btn-primary" id="btnNewDemand">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Nova Demanda</span>
+            <kbd class="kbd-hint">N</kbd>
+          </button>
+        </div>
+      </header>
+
+      <!-- KPIs "Foco do Dia" -->
+      <section class="kpi-strip" aria-label="Indicadores Foco do Dia">
+        <button type="button" class="kpi-card" data-kpi="active">
+          <span class="kpi-label">Demandas Ativas</span>
+          <span class="kpi-value" id="kpiActive">0</span>
+        </button>
+        <button type="button" class="kpi-card kpi-danger" data-kpi="urgent">
+          <span class="kpi-label">Urgente / Alta</span>
+          <span class="kpi-value" id="kpiUrgent">0</span>
+        </button>
+        <button type="button" class="kpi-card kpi-warning" data-kpi="due">
+          <span class="kpi-label">Hoje / Atrasadas</span>
+          <span class="kpi-value" id="kpiDue">0</span>
+        </button>
+        <button type="button" class="kpi-card kpi-info" data-kpi="scheduled">
+          <span class="kpi-label">Agendadas</span>
+          <span class="kpi-value" id="kpiScheduled">0</span>
+        </button>
+        <button type="button" class="kpi-card kpi-purple" data-kpi="waiting">
+          <span class="kpi-label">Aguardando Retorno</span>
+          <span class="kpi-value" id="kpiWaiting">0</span>
+        </button>
+      </section>
+
+      <!-- Barra de Filtros -->
+      <section class="filters-bar" aria-label="Filtros de demandas">
+        <div class="search-box">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input type="text" id="filterSearch" placeholder="Buscar cliente, título, tipo ou notas... (atalho /)" autocomplete="off" />
+        </div>
+
+        <div class="filters-controls">
+          <select id="filterType" class="filter-select" aria-label="Filtrar por tipo">
+            <option value="all">Todos os tipos</option>
+          </select>
+
+          <select id="filterPriority" class="filter-select" aria-label="Filtrar por prioridade">
+            <option value="all">Todas prioridades</option>
+            <option value="Urgente">Urgente</option>
+            <option value="Alta">Alta</option>
+            <option value="Normal">Normal</option>
+            <option value="Baixa">Baixa</option>
+          </select>
+
+          <select id="filterAssignee" class="filter-select" aria-label="Filtrar por responsável">
+            <option value="all">Todos responsáveis</option>
+          </select>
+
+          <button type="button" class="btn-ghost-sm hidden" id="btnClearFilters">Limpar filtros</button>
+          <button type="button" class="btn-ghost-sm archive-toggle" id="btnToggleArchive">Arquivo (0)</button>
+        </div>
+      </section>
+
+      <!-- Conteúdo Principal: Kanban ou Lista -->
+      <section class="workspace-content">
+        <!-- Quadro Kanban -->
+        <div class="kanban-board" id="kanbanBoard" aria-label="Quadro Kanban"></div>
+
+        <!-- Visualização em Lista -->
+        <div class="list-view hidden" id="listView" aria-label="Visualização em Lista">
+          <div class="table-wrap">
+            <table class="demands-table">
+              <thead>
+                <tr>
+                  <th>Setor</th>
+                  <th>Cliente &amp; Demanda</th>
+                  <th>Tipo</th>
+                  <th>Prioridade</th>
+                  <th>Status</th>
+                  <th>Prazo</th>
+                  <th>Responsável</th>
+                  <th class="th-actions">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="listTableBody"></tbody>
+            </table>
+          </div>
+          <div class="empty-state hidden" id="listEmptyState">
+            Nenhuma demanda encontrada para os filtros selecionados.
+          </div>
+        </div>
+
+        <!-- Visualização em Calendário -->
+        <div class="calendar-view hidden" id="calendarView" aria-label="Visualização em Calendário">
+          <div class="cal-toolbar">
+            <div class="cal-nav">
+              <button type="button" class="btn-secondary-sm" id="btnCalPrev" aria-label="Anterior">&lsaquo;</button>
+              <button type="button" class="btn-secondary-sm" id="btnCalToday">Hoje</button>
+              <button type="button" class="btn-secondary-sm" id="btnCalNext" aria-label="Próximo">&rsaquo;</button>
+              <h2 class="cal-title" id="calTitle"></h2>
+            </div>
+            <div class="view-switcher" role="tablist" aria-label="Escala do calendário">
+              <button type="button" class="view-tab active" id="btnCalWeek" role="tab"><span>Semana</span></button>
+              <button type="button" class="view-tab" id="btnCalMonth" role="tab"><span>Mês</span></button>
+            </div>
+          </div>
+          <div class="cal-grid" id="calGrid"></div>
+          <div class="cal-undated hidden" id="calUndated"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Popover flutuante de cor no cabeçalho da coluna Kanban -->
+  <div class="color-popover hidden" id="columnColorPopover" role="dialog" aria-label="Personalizar cor do status">
+    <div class="popover-head">
+      <span id="popoverStatusName">Cor do Status</span>
+      <button type="button" class="icon-btn-xs" id="btnClosePopover" aria-label="Fechar">&times;</button>
+    </div>
+    <div class="swatch-row" id="popoverSwatches"></div>
+    <div class="popover-custom-row">
+      <label class="color-input-wrap">
+        <input type="color" id="popoverColorPicker" />
+        <span class="hex-code" id="popoverHexCode">#3B82F6</span>
+      </label>
+      <button type="button" class="btn-ghost-xs" id="btnPopoverResetColor">Restaurar</button>
+    </div>
+  </div>
+
+  <!-- MODAL: Nova Demanda -->
+  <div class="modal-overlay hidden" id="modalNewDemand" role="dialog" aria-modal="true" aria-labelledby="modalNewDemandTitle">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <h2 id="modalNewDemandTitle">Nova Demanda</h2>
+        <button type="button" class="icon-btn" data-close-modal="modalNewDemand" aria-label="Fechar">&times;</button>
+      </div>
+      <form class="modal-form" id="formNewDemand">
+        <div class="modal-body">
+          <!-- Modelos Rápidos adaptados ao setor -->
+          <div class="templates-box">
+            <div class="templates-label" id="newTemplatesLabel">MODELOS RÁPIDOS</div>
+            <div class="templates-grid" id="newTemplatesGrid"></div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <div class="label-with-action">
+                <label for="newSector">Setor / Espaço *</label>
+                <button type="button" class="btn-link-xs" id="btnEditSectorFromNew">Editar setor</button>
+              </div>
+              <div class="select-with-dot">
+                <span class="field-dot" id="newSectorDot"></span>
+                <select id="newSector" required></select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="newType">Tipo / Categoria *</label>
+              <input type="text" id="newType" placeholder="Ex.: Técnico, Treinamento..." required />
+              <div class="chips-row" id="newTypeChips"></div>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="newClient">Cliente / Solicitante *</label>
+              <input type="text" id="newClient" placeholder="Ex.: Leco Motos" required />
+            </div>
+            <div class="form-group">
+              <label for="newChannel">Canal de Origem</label>
+              <select id="newChannel">
+                <option value="WhatsApp">WhatsApp</option>
+                <option value="E-mail">E-mail</option>
+                <option value="Plataforma">Plataforma</option>
+                <option value="Ligação">Ligação</option>
+                <option value="Interno">Interno</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="newTitle">Título da Demanda *</label>
+            <input type="text" id="newTitle" placeholder="Resumo claro do que precisa ser resolvido" required />
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="newStatus">Status Inicial</label>
+              <div class="select-with-dot">
+                <span class="field-dot" id="newStatusDot"></span>
+                <select id="newStatus"></select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="newPriority">Prioridade</label>
+              <select id="newPriority">
+                <option value="Normal">Normal</option>
+                <option value="Alta">Alta</option>
+                <option value="Urgente">Urgente</option>
+                <option value="Baixa">Baixa</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Bloco Cor do Status -->
+          <div class="status-color-panel">
+            <div class="status-color-top">
+              <span class="panel-micro-label">COR DO STATUS</span>
+              <span class="status-preview-pill" id="newStatusPreview">
+                <span class="pill-dot"></span>
+                <span class="pill-text">Entrada / Triagem</span>
+              </span>
+            </div>
+            <div class="status-color-controls">
+              <div class="swatch-row" id="newStatusSwatches"></div>
+              <div class="custom-color-actions">
+                <label class="color-input-wrap">
+                  <input type="color" id="newStatusColorPicker" />
+                  <span class="hex-code" id="newStatusHex">#71717A</span>
+                </label>
+                <button type="button" class="btn-ghost-xs" id="btnNewStatusResetColor">Restaurar padrão</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="newAssignee">Responsável</label>
+              <select id="newAssignee"></select>
+            </div>
+            <div class="form-group">
+              <label for="newDueDate">Prazo / Data e Hora</label>
+              <input type="datetime-local" id="newDueDate" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="newDescription">Descrição / Roteiro</label>
+            <textarea id="newDescription" rows="5" placeholder="Detalhes do cenário, contato, módulo afetado ou pauta do treinamento..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="modalNewDemand">Cancelar</button>
+          <button type="submit" class="btn-primary">Criar Demanda</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Detalhes e Edição da Demanda -->
+  <div class="modal-overlay hidden" id="modalDetailDemand" role="dialog" aria-modal="true" aria-labelledby="modalDetailTitle">
+    <div class="modal-box modal-xl">
+      <div class="modal-header">
+        <div class="detail-header-title">
+          <h2 id="modalDetailTitle">Detalhes da Demanda</h2>
+          <span class="demand-id-badge" id="detailIdBadge">#000</span>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="modalDetailDemand" aria-label="Fechar">&times;</button>
+      </div>
+      <form class="modal-form" id="formEditDemand">
+        <div class="modal-body detail-grid">
+          <!-- Coluna Esquerda: Campos da Demanda -->
+          <div class="detail-col-main">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="editSector">Setor / Espaço *</label>
+                  <button type="button" class="btn-link-xs" id="btnEditSectorFromDetail">Editar setor</button>
+                </div>
+                <div class="select-with-dot">
+                  <span class="field-dot" id="editSectorDot"></span>
+                  <select id="editSector" required></select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="editType">Tipo / Categoria *</label>
+                <input type="text" id="editType" required />
+                <div class="chips-row" id="editTypeChips"></div>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="editClient">Cliente / Solicitante *</label>
+                <input type="text" id="editClient" required />
+              </div>
+              <div class="form-group">
+                <label for="editChannel">Canal de Origem</label>
+                <select id="editChannel">
+                  <option value="WhatsApp">WhatsApp</option>
+                  <option value="E-mail">E-mail</option>
+                  <option value="Plataforma">Plataforma</option>
+                  <option value="Ligação">Ligação</option>
+                  <option value="Interno">Interno</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="editTitle">Título da Demanda *</label>
+              <input type="text" id="editTitle" required />
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="editStatus">Status</label>
+                <div class="select-with-dot">
+                  <span class="field-dot" id="editStatusDot"></span>
+                  <select id="editStatus"></select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="editPriority">Prioridade</label>
+                <select id="editPriority">
+                  <option value="Normal">Normal</option>
+                  <option value="Alta">Alta</option>
+                  <option value="Urgente">Urgente</option>
+                  <option value="Baixa">Baixa</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Bloco Cor do Status na Edição -->
+            <div class="status-color-panel">
+              <div class="status-color-top">
+                <span class="panel-micro-label">COR DO STATUS</span>
+                <span class="status-preview-pill" id="editStatusPreview">
+                  <span class="pill-dot"></span>
+                  <span class="pill-text">Status</span>
+                </span>
+              </div>
+              <div class="status-color-controls">
+                <div class="swatch-row" id="editStatusSwatches"></div>
+                <div class="custom-color-actions">
+                  <label class="color-input-wrap">
+                    <input type="color" id="editStatusColorPicker" />
+                    <span class="hex-code" id="editStatusHex">#3B82F6</span>
+                  </label>
+                  <button type="button" class="btn-ghost-xs" id="btnEditStatusResetColor">Restaurar padrão</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="editAssignee">Responsável</label>
+                <select id="editAssignee"></select>
+              </div>
+              <div class="form-group">
+                <label for="editDueDate">Prazo / Data e Hora</label>
+                <input type="datetime-local" id="editDueDate" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="editDescription">Descrição / Roteiro</label>
+              <textarea id="editDescription" rows="5"></textarea>
+            </div>
+          </div>
+
+          <!-- Coluna Direita: Checklist + Diário de Bordo -->
+          <div class="detail-col-side">
+            <div class="side-panel-card">
+              <div class="side-panel-head">
+                <h3>Checklist</h3>
+                <span class="checklist-progress-label" id="checklistProgressText">0/0</span>
+              </div>
+              <div class="progress-bar-track">
+                <div class="progress-bar-fill" id="checklistProgressBar"></div>
+              </div>
+              <ul class="checklist-items" id="detailChecklist"></ul>
+              <div class="inline-add-row">
+                <input type="text" id="newChecklistInput" placeholder="Adicionar etapa..." />
+                <button type="button" class="btn-secondary-sm" id="btnAddChecklistItem">Adicionar</button>
+              </div>
+            </div>
+
+            <div class="side-panel-card">
+              <div class="side-panel-head">
+                <h3>Diário de Bordo</h3>
+                <span class="muted-xs" id="detailCreatedAt"></span>
+              </div>
+              <div class="inline-add-row">
+                <input type="text" id="newLogInput" placeholder="Registrar atualização, teste ou retorno..." />
+                <button type="button" class="btn-secondary-sm" id="btnAddLogItem">Registrar</button>
+              </div>
+              <ul class="log-timeline" id="detailLogs"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer modal-footer-split">
+          <div class="footer-left-actions">
+            <button type="button" class="btn-danger-ghost" id="btnDeleteDemand">Excluir Demanda</button>
+            <button type="button" class="btn-secondary" id="btnArchiveDemand">Arquivar</button>
+          </div>
+          <div class="footer-right-actions">
+            <button type="button" class="btn-secondary" data-close-modal="modalDetailDemand">Fechar</button>
+            <button type="submit" class="btn-primary">Salvar Alterações</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Criar / Editar Setor -->
+  <div class="modal-overlay hidden" id="modalSector" role="dialog" aria-modal="true" aria-labelledby="modalSectorTitle">
+    <div class="modal-box modal-md">
+      <div class="modal-header">
+        <h2 id="modalSectorTitle">Editar Setor</h2>
+        <button type="button" class="icon-btn" data-close-modal="modalSector" aria-label="Fechar">&times;</button>
+      </div>
+      <form class="modal-form" id="formSector">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="sectorNameInput">Nome do Setor *</label>
+            <input type="text" id="sectorNameInput" placeholder="Ex.: Suporte Geral, Implantação..." required />
+          </div>
+
+          <div class="form-group">
+            <label for="sectorDescInput">Descrição / Escopo</label>
+            <input type="text" id="sectorDescInput" placeholder="Resumo das demandas tratadas neste espaço" />
+          </div>
+
+          <div class="form-group">
+            <label>Cor do Setor</label>
+            <div class="status-color-panel compact-panel">
+              <div class="status-color-controls">
+                <div class="swatch-row" id="sectorColorSwatches"></div>
+                <div class="custom-color-actions">
+                  <label class="color-input-wrap">
+                    <input type="color" id="sectorColorPicker" />
+                    <span class="hex-code" id="sectorColorHex">#3B82F6</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Ícone do Setor</label>
+            <div class="icon-picker-grid" id="sectorIconGrid"></div>
+          </div>
+
+          <div class="form-group">
+            <label>Tipos / Categorias Sugeridos</label>
+            <div class="chips-row editable-chips" id="sectorTypesChips"></div>
+            <div class="inline-add-row">
+              <input type="text" id="sectorNewTypeInput" placeholder="Ex.: Integração, Urgência..." />
+              <button type="button" class="btn-secondary-sm" id="btnAddSectorType">Adicionar</button>
+            </div>
+          </div>
+
+          <!-- Bloco de exclusão segura com migração -->
+          <div class="danger-zone hidden" id="sectorDeleteZone">
+            <div class="danger-zone-title">Excluir este setor</div>
+            <p class="danger-zone-desc">As demandas existentes serão migradas automaticamente para o setor selecionado abaixo:</p>
+            <div class="danger-zone-row">
+              <select id="sectorMigrateSelect"></select>
+              <button type="button" class="btn-danger-sm" id="btnDeleteSector">Excluir Setor</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="modalSector">Cancelar</button>
+          <button type="submit" class="btn-primary" id="btnSaveSector">Salvar Setor</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Equipe -->
+  <div class="modal-overlay hidden" id="modalTeam" role="dialog" aria-modal="true" aria-labelledby="modalTeamTitle">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <h2 id="modalTeamTitle">Gerenciar Equipe</h2>
+        <button type="button" class="icon-btn" data-close-modal="modalTeam" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-form">
+        <div class="modal-body">
+          <p class="muted-sm">Adicione responsáveis para distribuir demandas quando a operação expandir para a equipe.</p>
+          <div class="inline-add-row">
+            <input type="text" id="newMemberInput" placeholder="Nome do atendente..." />
+            <button type="button" class="btn-primary-sm" id="btnAddMember">Adicionar</button>
+          </div>
+          <ul class="team-list" id="teamList"></ul>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="modalTeam">Concluir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de feedback -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

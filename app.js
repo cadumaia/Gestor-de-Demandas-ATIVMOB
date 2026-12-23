@@ -1,0 +1,2219 @@
+/* =========================================================
+   Gestor de Demandas de Suporte — Aplicação Principal
+   Arquitetura preparada para migração futura para Backend
+   ========================================================= */
+
+(() => {
+  'use strict';
+
+  // ---------------------------------------------------------
+  // Constantes e Catálogos Padrão
+  // ---------------------------------------------------------
+  const COLOR_PALETTE = [
+    '#71717A', '#3B82F6', '#06B6D4', '#10B981', '#84CC16',
+    '#F59E0B', '#F97316', '#EF4444', '#EC4899', '#8B5CF6'
+  ];
+
+  const STATUS_DEFS = [
+    { id: 'triagem',            label: 'Entrada / Triagem',      defaultColor: '#71717A' },
+    { id: 'atendimento',        label: 'Em Atendimento',         defaultColor: '#3B82F6' },
+    { id: 'agendado',           label: 'Agendado / Treinamento', defaultColor: '#06B6D4' },
+    { id: 'aguardando_cliente', label: 'Aguardando Cliente',     defaultColor: '#F59E0B' },
+    { id: 'aguardando_interno', label: 'Aguardando Interno',     defaultColor: '#8B5CF6' },
+    { id: 'concluido',          label: 'Concluído',              defaultColor: '#10B981' }
+  ];
+
+  const SECTOR_ICONS = {
+    headset:   '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
+    pill:      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg>',
+    briefcase: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
+    code:      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+    truck:     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>',
+    database:  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
+    shield:    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    layers:    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    users:     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    wrench:    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'
+  };
+
+  const DEFAULT_SECTORS = [
+    {
+      id: 'suporte_geral',
+      name: 'Suporte Geral',
+      description: 'Atendimentos técnicos da plataforma, dúvidas operacionais e treinamentos.',
+      color: '#3B82F6',
+      icon: 'headset',
+      types: ['Técnico', 'Treinamento', 'Dúvida', 'Orientação'],
+      templates: [
+        {
+          label: 'Suporte Técnico',
+          type: 'Técnico',
+          status: 'triagem',
+          description: 'Contato do cliente:\nMódulo / Tela afetada:\nCenário / Erro relatado:\nSolução aplicada:',
+          checklist: ['Reproduzir o erro na plataforma', 'Identificar causa (operação, cadastro ou bug)', 'Aplicar correção ou escalar', 'Confirmar funcionamento com o cliente']
+        },
+        {
+          label: 'Treinamento',
+          type: 'Treinamento',
+          status: 'agendado',
+          description: 'Participantes e perfis:\nEscopo / Módulos a abordar:\nLink da reunião:\nObservações pós-sessão:',
+          checklist: ['Confirmar data, hora e participantes', 'Enviar convite e link', 'Testar ambiente e acessos', 'Realizar treinamento', 'Enviar material/gravação']
+        },
+        {
+          label: 'Dúvida / Orientação',
+          type: 'Orientação',
+          status: 'atendimento',
+          description: 'Contato do cliente:\nDúvida apresentada:\nMaterial / Procedimento enviado:',
+          checklist: ['Entender fluxo do cliente', 'Enviar orientação passo a passo', 'Validar se dúvida foi sanada']
+        }
+      ]
+    },
+    {
+      id: 'farmacia',
+      name: 'Farmácia',
+      description: 'Demandas específicas de clientes do segmento farmacêutico, entregas e integrações.',
+      color: '#10B981',
+      icon: 'pill',
+      types: ['Integração', 'Entrega / Rota', 'Cadastro', 'Treinamento'],
+      templates: [
+        {
+          label: 'Erro de Integração',
+          type: 'Integração',
+          status: 'triagem',
+          description: 'Unidade / Filial:\nERP / Sistema integrado:\nPedido / Lote afetado:\nErro exibido:',
+          checklist: ['Conferir log de integração', 'Validar payload/chave do pedido', 'Reprocessar envio', 'Confirmar recebimento na filial']
+        },
+        {
+          label: 'Ajuste de Rota / Entrega',
+          type: 'Entrega / Rota',
+          status: 'atendimento',
+          description: 'Filial solicitante:\nNúmero dos pedidos:\nOcorrência na rota:',
+          checklist: ['Verificar área de mapa / endereço', 'Ajustar atribuição ou status', 'Notificar responsável da unidade']
+        },
+        {
+          label: 'Treinamento Farmácia',
+          type: 'Treinamento',
+          status: 'agendado',
+          description: 'Unidades participantes:\nFluxo (expedição / motoboy / painel):\nLink da reunião:',
+          checklist: ['Confirmar participantes da loja', 'Validar login de teste', 'Conduzir treinamento prático', 'Enviar guia rápido']
+        }
+      ]
+    },
+    {
+      id: 'administrativo',
+      name: 'Administrativo',
+      description: 'Liberação de acessos, permissões, cadastros de clientes e rotinas administrativas.',
+      color: '#8B5CF6',
+      icon: 'briefcase',
+      types: ['Administrativo', 'Acesso', 'Cadastro', 'Financeiro'],
+      templates: [
+        {
+          label: 'Liberação de Acesso',
+          type: 'Acesso',
+          status: 'triagem',
+          description: 'Solicitante autorizado:\nUsuário(s) e e-mail:\nPerfil / Permissões:',
+          checklist: ['Confirmar autorização do gestor', 'Criar ou ajustar usuário', 'Testar permissões', 'Enviar credenciais']
+        },
+        {
+          label: 'Alteração Cadastral',
+          type: 'Cadastro',
+          status: 'atendimento',
+          description: 'Empresa / CNPJ:\nCampos a atualizar:\nDocumentos conferidos:',
+          checklist: ['Validar dados recebidos', 'Atualizar registro na plataforma', 'Confirmar alteração ao solicitante']
+        },
+        {
+          label: 'Demanda Financeira',
+          type: 'Financeiro',
+          status: 'aguardando_interno',
+          description: 'Cliente:\nReferência / Fatura:\nResumo da solicitação:',
+          checklist: ['Levantar histórico', 'Alinhar com setor financeiro', 'Retornar posição ao cliente']
+        }
+      ]
+    },
+    {
+      id: 'programacao',
+      name: 'Programação',
+      description: 'Bugs escalados, scripts de dados, melhorias técnicas e acompanhamentos de deploy.',
+      color: '#F59E0B',
+      icon: 'code',
+      types: ['Bug', 'Melhoria', 'Banco de Dados', 'Deploy'],
+      templates: [
+        {
+          label: 'Correção de Bug',
+          type: 'Bug',
+          status: 'triagem',
+          description: 'Ambiente / Versão:\nPassos para reproduzir:\nComportamento esperado x atual:\nLogs / Evidências:',
+          checklist: ['Reproduzir em homologação', 'Identificar causa raiz', 'Implementar e testar correção', 'Validar em produção']
+        },
+        {
+          label: 'Ajuste Banco / SQL',
+          type: 'Banco de Dados',
+          status: 'atendimento',
+          description: 'Schema / Tabela:\nPeríodo / Filtros:\nObjetivo da consulta ou ajuste:',
+          checklist: ['Validar query em SELECT antes de alterar', 'Executar em transação segura', 'Conferir contagem de registros', 'Registrar evidência']
+        },
+        {
+          label: 'Nova Melhoria',
+          type: 'Melhoria',
+          status: 'triagem',
+          description: 'Solicitante / Contexto:\nObjetivo da funcionalidade:\nCritérios de aceite:',
+          checklist: ['Detalhar requisitos', 'Estimar impacto técnico', 'Desenvolver e homologar', 'Comunicar entrega']
+        }
+      ]
+    }
+  ];
+
+  // ---------------------------------------------------------
+  // Helpers de Data e ID
+  // ---------------------------------------------------------
+  function nowISO() {
+    return new Date().toISOString();
+  }
+
+  function offsetHoursLocalInput(hours) {
+    const d = new Date(Date.now() + hours * 3600 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatDateTimeBR(value) {
+    if (!value) return 'Sem prazo';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    return d.toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  function getDueState(dueDate, status) {
+    if (!dueDate) return 'none';
+    if (status === 'concluido') return 'done';
+    const now = Date.now();
+    const target = new Date(dueDate).getTime();
+    if (Number.isNaN(target)) return 'none';
+    if (target < now) return 'overdue';
+    if (target - now <= 24 * 3600 * 1000) return 'soon';
+    return 'ok';
+  }
+
+  function getInitials(name) {
+    if (!name) return '?';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function escapeHTML(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function generateSeedData() {
+    const statusColors = {};
+    STATUS_DEFS.forEach((s) => { statusColors[s.id] = s.defaultColor; });
+
+    const demands = [
+      {
+        id: 'DEM-101',
+        sectorId: 'suporte_geral',
+        client: 'Leco Motos',
+        title: 'Ajuste nas áreas de mapa para entrega expressa',
+        type: 'Técnico',
+        channel: 'WhatsApp',
+        status: 'atendimento',
+        priority: 'Alta',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(4),
+        description: 'Contato do cliente: Marcos\nMódulo: Áreas de Mapa\nCenário: Polígono do bairro Centro não está capturando novos pedidos automaticamente.',
+        checklist: [
+          { text: 'Revisar coordenadas do polígono', done: true },
+          { text: 'Testar simulação de endereço', done: false },
+          { text: 'Confirmar com o cliente', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Demanda registrada via WhatsApp e iniciada análise das áreas.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-102',
+        sectorId: 'suporte_geral',
+        client: 'Distribuidora Horizonte',
+        title: 'Treinamento inicial do painel de acompanhamento',
+        type: 'Treinamento',
+        channel: 'E-mail',
+        status: 'agendado',
+        priority: 'Normal',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(20),
+        description: 'Participantes: Equipe de expedição (4 pessoas)\nPauta: Criação de rotas, acompanhamento em tempo real e relatórios.',
+        checklist: [
+          { text: 'Confirmar participantes e horário', done: true },
+          { text: 'Enviar link da reunião', done: true },
+          { text: 'Conduzir sessão de treinamento', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Treinamento agendado e link enviado por e-mail.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-103',
+        sectorId: 'suporte_geral',
+        client: 'TransNorte Log',
+        title: 'Erro ao exportar relatório mensal em CSV',
+        type: 'Técnico',
+        channel: 'Plataforma',
+        status: 'aguardando_cliente',
+        priority: 'Normal',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(-3),
+        description: 'Solicitado ao cliente o filtro exato de datas utilizado para reproduzir a divergência de acentuação.',
+        checklist: [
+          { text: 'Solicitar print dos filtros', done: true },
+          { text: 'Validar codificação ISO-8859-1', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Aguardando retorno do cliente com período exato do relatório.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-104',
+        sectorId: 'farmacia',
+        client: 'Farmácia Vida Plena',
+        title: 'Integração de pedidos travada na fila da Filial 03',
+        type: 'Integração',
+        channel: 'WhatsApp',
+        status: 'triagem',
+        priority: 'Urgente',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(2),
+        description: 'Pedidos faturados no ERP nos últimos 30 minutos não apareceram no painel de despacho.',
+        checklist: [
+          { text: 'Checar fila de notificações', done: false },
+          { text: 'Validar token da filial', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Chamado urgente aberto pela gerência da Filial 03.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-105',
+        sectorId: 'farmacia',
+        client: 'Drogaria Central',
+        title: 'Treinamento de novos operadores de despacho',
+        type: 'Treinamento',
+        channel: 'WhatsApp',
+        status: 'agendado',
+        priority: 'Normal',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(30),
+        description: 'Capacitação rápida de 40 minutos para 2 novos operadores no turno da tarde.',
+        checklist: [
+          { text: 'Validar logins criados', done: true },
+          { text: 'Realizar sessão prática', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Horário confirmado com a supervisora da loja.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-106',
+        sectorId: 'farmacia',
+        client: 'Rede Saúde Total',
+        title: 'Normalização de endereços de entregas recorrentes',
+        type: 'Entrega / Rota',
+        channel: 'E-mail',
+        status: 'concluido',
+        priority: 'Baixa',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(-12),
+        description: 'Padronizados CEPs e bairros da planilha de clientes mensais.',
+        checklist: [
+          { text: 'Revisar CEPs inválidos', done: true },
+          { text: 'Reimportar base atualizada', done: true }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Base validada e entregue ao cliente.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-107',
+        sectorId: 'administrativo',
+        client: 'Express Ceará',
+        title: 'Criação de 5 usuários com perfil de supervisor',
+        type: 'Acesso',
+        channel: 'E-mail',
+        status: 'atendimento',
+        priority: 'Normal',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(6),
+        description: 'Lista de e-mails aprovada pela diretoria para acesso ao painel gerencial.',
+        checklist: [
+          { text: 'Conferir autorização', done: true },
+          { text: 'Cadastrar 5 usuários', done: false },
+          { text: 'Enviar instruções de primeiro acesso', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Autorização conferida; iniciando criação dos acessos.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-108',
+        sectorId: 'administrativo',
+        client: 'Mercado Bom Preço',
+        title: 'Atualização de razão social e CNPJ de faturamento',
+        type: 'Cadastro',
+        channel: 'E-mail',
+        status: 'aguardando_interno',
+        priority: 'Baixa',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(48),
+        description: 'Cartão CNPJ recebido; enviado ao financeiro para validação de contrato.',
+        checklist: [
+          { text: 'Receber cartão CNPJ', done: true },
+          { text: 'Aguardar validação financeira', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Encaminhado ao setor financeiro para confirmação.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-109',
+        sectorId: 'programacao',
+        client: 'Interno / Plataforma',
+        title: 'Reprocessar fila notifications_out com status pendente',
+        type: 'Banco de Dados',
+        channel: 'Interno',
+        status: 'atendimento',
+        priority: 'Urgente',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(3),
+        description: 'Verificar registros com falha de envio desde 16:30 e reprocessar via transação segura.',
+        checklist: [
+          { text: 'Executar SELECT de conferência', done: true },
+          { text: 'Rodar UPDATE dentro de transação', done: false },
+          { text: 'Confirmar escoamento da fila', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Identificados registros pendentes no intervalo da tarde.' }
+        ],
+        createdAt: nowISO()
+      },
+      {
+        id: 'DEM-110',
+        sectorId: 'programacao',
+        client: 'Interno / Portal Web',
+        title: 'Melhoria de filtro por cliente na tela de pedidos',
+        type: 'Melhoria',
+        channel: 'Interno',
+        status: 'triagem',
+        priority: 'Normal',
+        assignee: 'Você',
+        dueDate: offsetHoursLocalInput(72),
+        description: 'Permitir busca parcial sem diferenciar acentos ou maiúsculas/minúsculas.',
+        checklist: [
+          { text: 'Mapear endpoint atual', done: false },
+          { text: 'Ajustar componente de busca', done: false }
+        ],
+        logs: [
+          { time: nowISO(), text: 'Melhoria registrada para o próximo ciclo.' }
+        ],
+        createdAt: nowISO()
+      }
+    ];
+
+    return {
+      version: 2,
+      activeSectorId: 'suporte_geral',
+      activeView: 'kanban',
+      sectors: JSON.parse(JSON.stringify(DEFAULT_SECTORS)),
+      statusColors,
+      team: ['Você'],
+      demands,
+      nextSeq: 111
+    };
+  }
+
+  // ---------------------------------------------------------
+  // StorageService (Camada isolada de persistência)
+  // Para migrar para API (PHP/MySQL, Node ou Supabase),
+  // substitua apenas load() e save() abaixo.
+  // ---------------------------------------------------------
+  const StorageService = (() => {
+    const KEY = 'suporteflow_kanban_state_v2';
+    let memoryFallback = null;
+
+    function load() {
+      try {
+        const raw = window.localStorage.getItem(KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.sectors) && Array.isArray(parsed.demands)) {
+            return normalizeState(parsed);
+          }
+        }
+      } catch (_err) {
+        if (memoryFallback) return normalizeState(memoryFallback);
+      }
+      const seed = generateSeedData();
+      save(seed);
+      return seed;
+    }
+
+    function save(data) {
+      memoryFallback = data;
+      try {
+        window.localStorage.setItem(KEY, JSON.stringify(data));
+      } catch (_err) {
+        // Fallback silencioso em memória caso storage esteja restrito
+      }
+    }
+
+    function normalizeState(s) {
+      const seed = generateSeedData();
+      const statusColors = { ...seed.statusColors, ...(s.statusColors || {}) };
+      const sectors = (s.sectors && s.sectors.length) ? s.sectors : seed.sectors;
+      const team = (s.team && s.team.length) ? s.team : ['Você'];
+      const activeSectorId = (s.activeSectorId === 'all' || sectors.some((sec) => sec.id === s.activeSectorId))
+        ? s.activeSectorId
+        : sectors[0].id;
+      return {
+        version: 2,
+        activeSectorId,
+        activeView: ['list', 'calendar'].includes(s.activeView) ? s.activeView : 'kanban',
+        sectors,
+        statusColors,
+        team,
+        demands: Array.isArray(s.demands) ? s.demands : [],
+        nextSeq: Number(s.nextSeq) || (s.demands ? s.demands.length + 101 : 111)
+      };
+    }
+
+    return { load, save, normalizeState };
+  })();
+
+  // ---------------------------------------------------------
+  // Estado em Memória e Filtros Temporários
+  // ---------------------------------------------------------
+  let state = StorageService.load();
+
+  const uiState = {
+    kpiFilter: null, // 'active' | 'urgent' | 'due' | 'scheduled' | 'waiting' | null
+    search: '',
+    type: 'all',
+    priority: 'all',
+    assignee: 'all',
+    editingDemandId: null,
+    editingSectorId: null,
+    tempSectorTypes: [],
+    tempSectorIcon: 'headset',
+    tempSectorColor: '#3B82F6',
+    pendingChecklist: [],
+    popoverStatusId: null,
+    draggedDemandId: null,
+    calMode: 'week', // 'week' | 'month'
+    showArchived: false,
+    columnSort: (() => { try { return JSON.parse(localStorage.getItem('kanbanColumnSort')) || {}; } catch (e) { return {}; } })(), // statusId -> 'due' | 'priority'
+    calAnchor: new Date()
+  };
+
+  // ---------------------------------------------------------
+  // Referências DOM
+  // ---------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+
+  const els = {
+    appShell: $('appShell'),
+    sidebarBackdrop: $('sidebarBackdrop'),
+    btnToggleSidebar: $('btnToggleSidebar'),
+    btnMobileMenu: $('btnMobileMenu'),
+    navAllSectors: $('navAllSectors'),
+    countAllSectors: $('countAllSectors'),
+    sectorList: $('sectorList'),
+    btnNewSector: $('btnNewSector'),
+    btnOpenTeam: $('btnOpenTeam'),
+    teamCountBadge: $('teamCountBadge'),
+    btnExportJson: $('btnExportJson'),
+    btnImportJson: $('btnImportJson'),
+    importFileInput: $('importFileInput'),
+
+    headerSectorDot: $('headerSectorDot'),
+    headerSectorTitle: $('headerSectorTitle'),
+    headerSectorDesc: $('headerSectorDesc'),
+    btnEditCurrentSector: $('btnEditCurrentSector'),
+    btnViewKanban: $('btnViewKanban'),
+    btnViewList: $('btnViewList'),
+    btnToggleArchive: $('btnToggleArchive'),
+    btnArchiveDemand: $('btnArchiveDemand'),
+    btnViewCalendar: $('btnViewCalendar'),
+    calendarView: $('calendarView'),
+    calGrid: $('calGrid'),
+    calTitle: $('calTitle'),
+    calUndated: $('calUndated'),
+    btnCalPrev: $('btnCalPrev'),
+    btnCalNext: $('btnCalNext'),
+    btnCalToday: $('btnCalToday'),
+    btnCalWeek: $('btnCalWeek'),
+    btnCalMonth: $('btnCalMonth'),
+    btnNewDemand: $('btnNewDemand'),
+
+    kpiActive: $('kpiActive'),
+    kpiUrgent: $('kpiUrgent'),
+    kpiDue: $('kpiDue'),
+    kpiScheduled: $('kpiScheduled'),
+    kpiWaiting: $('kpiWaiting'),
+
+    filterSearch: $('filterSearch'),
+    filterType: $('filterType'),
+    filterPriority: $('filterPriority'),
+    filterAssignee: $('filterAssignee'),
+    btnClearFilters: $('btnClearFilters'),
+
+    kanbanBoard: $('kanbanBoard'),
+    listView: $('listView'),
+    listTableBody: $('listTableBody'),
+    listEmptyState: $('listEmptyState'),
+
+    columnColorPopover: $('columnColorPopover'),
+    popoverStatusName: $('popoverStatusName'),
+    btnClosePopover: $('btnClosePopover'),
+    popoverSwatches: $('popoverSwatches'),
+    popoverColorPicker: $('popoverColorPicker'),
+    popoverHexCode: $('popoverHexCode'),
+    btnPopoverResetColor: $('btnPopoverResetColor'),
+
+    // Modal Nova Demanda
+    modalNewDemand: $('modalNewDemand'),
+    formNewDemand: $('formNewDemand'),
+    newTemplatesLabel: $('newTemplatesLabel'),
+    newTemplatesGrid: $('newTemplatesGrid'),
+    newSector: $('newSector'),
+    newSectorDot: $('newSectorDot'),
+    btnEditSectorFromNew: $('btnEditSectorFromNew'),
+    newType: $('newType'),
+    newTypeChips: $('newTypeChips'),
+    newClient: $('newClient'),
+    newChannel: $('newChannel'),
+    newTitle: $('newTitle'),
+    newStatus: $('newStatus'),
+    newStatusDot: $('newStatusDot'),
+    newPriority: $('newPriority'),
+    newStatusPreview: $('newStatusPreview'),
+    newStatusSwatches: $('newStatusSwatches'),
+    newStatusColorPicker: $('newStatusColorPicker'),
+    newStatusHex: $('newStatusHex'),
+    btnNewStatusResetColor: $('btnNewStatusResetColor'),
+    newAssignee: $('newAssignee'),
+    newDueDate: $('newDueDate'),
+    newDescription: $('newDescription'),
+
+    // Modal Detalhes/Edição
+    modalDetailDemand: $('modalDetailDemand'),
+    formEditDemand: $('formEditDemand'),
+    detailIdBadge: $('detailIdBadge'),
+    editSector: $('editSector'),
+    editSectorDot: $('editSectorDot'),
+    btnEditSectorFromDetail: $('btnEditSectorFromDetail'),
+    editType: $('editType'),
+    editTypeChips: $('editTypeChips'),
+    editClient: $('editClient'),
+    editChannel: $('editChannel'),
+    editTitle: $('editTitle'),
+    editStatus: $('editStatus'),
+    editStatusDot: $('editStatusDot'),
+    editPriority: $('editPriority'),
+    editStatusPreview: $('editStatusPreview'),
+    editStatusSwatches: $('editStatusSwatches'),
+    editStatusColorPicker: $('editStatusColorPicker'),
+    editStatusHex: $('editStatusHex'),
+    btnEditStatusResetColor: $('btnEditStatusResetColor'),
+    editAssignee: $('editAssignee'),
+    editDueDate: $('editDueDate'),
+    editDescription: $('editDescription'),
+    checklistProgressText: $('checklistProgressText'),
+    checklistProgressBar: $('checklistProgressBar'),
+    detailChecklist: $('detailChecklist'),
+    newChecklistInput: $('newChecklistInput'),
+    btnAddChecklistItem: $('btnAddChecklistItem'),
+    detailCreatedAt: $('detailCreatedAt'),
+    newLogInput: $('newLogInput'),
+    btnAddLogItem: $('btnAddLogItem'),
+    detailLogs: $('detailLogs'),
+    btnDeleteDemand: $('btnDeleteDemand'),
+
+    // Modal Setor
+    modalSector: $('modalSector'),
+    modalSectorTitle: $('modalSectorTitle'),
+    formSector: $('formSector'),
+    sectorNameInput: $('sectorNameInput'),
+    sectorDescInput: $('sectorDescInput'),
+    sectorColorSwatches: $('sectorColorSwatches'),
+    sectorColorPicker: $('sectorColorPicker'),
+    sectorColorHex: $('sectorColorHex'),
+    sectorIconGrid: $('sectorIconGrid'),
+    sectorTypesChips: $('sectorTypesChips'),
+    sectorNewTypeInput: $('sectorNewTypeInput'),
+    btnAddSectorType: $('btnAddSectorType'),
+    sectorDeleteZone: $('sectorDeleteZone'),
+    sectorMigrateSelect: $('sectorMigrateSelect'),
+    btnDeleteSector: $('btnDeleteSector'),
+    btnSaveSector: $('btnSaveSector'),
+
+    // Modal Equipe
+    modalTeam: $('modalTeam'),
+    newMemberInput: $('newMemberInput'),
+    btnAddMember: $('btnAddMember'),
+    teamList: $('teamList'),
+
+    toastContainer: $('toastContainer')
+  };
+
+  // ---------------------------------------------------------
+  // Utilitários de Estado
+  // ---------------------------------------------------------
+  function persist() {
+    StorageService.save(state);
+  }
+
+  function getSector(id) {
+    return state.sectors.find((s) => s.id === id) || state.sectors[0];
+  }
+
+  function getStatusDef(id) {
+    return STATUS_DEFS.find((s) => s.id === id) || STATUS_DEFS[0];
+  }
+
+  function getStatusColor(id) {
+    return state.statusColors[id] || getStatusDef(id).defaultColor;
+  }
+
+  function showToast(message) {
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = message;
+    els.toastContainer.appendChild(toast);
+    setTimeout(() => {
+      toast.remove();
+    }, 2800);
+  }
+
+  function getScopedDemands(includeArchived = false) {
+    const base = includeArchived ? state.demands : state.demands.filter((d) => !d.archived);
+    if (state.activeSectorId === 'all') return base;
+    return base.filter((d) => d.sectorId === state.activeSectorId);
+  }
+
+  function getArchivedCount() {
+    return state.demands.filter((d) => d.archived).length;
+  }
+
+  function lastActivityTime(d) {
+    const t = new Date((d.logs && d.logs[0] && d.logs[0].time) || d.createdAt).getTime();
+    return Number.isNaN(t) ? 0 : t;
+  }
+
+  function archiveCompleted() {
+    const input = window.prompt('Arquivar demandas concluídas sem atividade há mais de quantos dias?\n(0 = todas as concluídas)', '7');
+    if (input === null) return;
+    const days = Number(input.replace(',', '.'));
+    if (!Number.isFinite(days) || days < 0) { showToast('Valor inválido'); return; }
+    const limit = Date.now() - days * 24 * 3600 * 1000;
+    const targets = getScopedDemands().filter((d) => d.status === 'concluido' && lastActivityTime(d) <= limit);
+    if (!targets.length) { showToast('Nenhuma demanda concluída para arquivar'); return; }
+    targets.forEach((d) => {
+      d.archived = true;
+      d.archivedAt = nowISO();
+      d.logs = d.logs || [];
+      d.logs.unshift({ time: nowISO(), text: 'Demanda arquivada.' });
+    });
+    persist();
+    renderAll();
+    showToast(`${targets.length} demanda(s) arquivada(s)`);
+  }
+
+  function setArchived(demand, archived) {
+    demand.archived = archived;
+    demand.archivedAt = archived ? nowISO() : '';
+    demand.logs = demand.logs || [];
+    demand.logs.unshift({ time: nowISO(), text: archived ? 'Demanda arquivada.' : 'Demanda restaurada do arquivo.' });
+    persist();
+    renderAll();
+  }
+
+  function getFilteredDemands() {
+    const q = uiState.search.trim().toLowerCase();
+    // Histórico pesquisável: buscas incluem arquivadas; o modo Arquivo mostra somente elas.
+    const source = getScopedDemands(Boolean(q) || uiState.showArchived)
+      .filter((d) => (uiState.showArchived ? d.archived : true));
+    return source.filter((d) => {
+      if (uiState.type !== 'all' && d.type !== uiState.type) return false;
+      if (uiState.priority !== 'all' && d.priority !== uiState.priority) return false;
+      if (uiState.assignee !== 'all' && d.assignee !== uiState.assignee) return false;
+
+      if (uiState.kpiFilter === 'active' && d.status === 'concluido') return false;
+      if (uiState.kpiFilter === 'urgent' && (d.status === 'concluido' || !['Urgente', 'Alta'].includes(d.priority))) return false;
+      if (uiState.kpiFilter === 'due') {
+        const dueState = getDueState(d.dueDate, d.status);
+        if (dueState !== 'overdue' && dueState !== 'soon') return false;
+      }
+      if (uiState.kpiFilter === 'scheduled' && d.status !== 'agendado') return false;
+      if (uiState.kpiFilter === 'waiting' && !['aguardando_cliente', 'aguardando_interno'].includes(d.status)) return false;
+
+      if (q) {
+        const sector = getSector(d.sectorId);
+        const haystack = [
+          d.id, d.client, d.title, d.type, d.description, d.channel, d.assignee, sector ? sector.name : ''
+        ].join(' ').toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  // ---------------------------------------------------------
+  // Renderização Geral
+  // ---------------------------------------------------------
+  function renderAll() {
+    renderSidebar();
+    renderHeader();
+    renderKPIs();
+    renderFilterOptions();
+    renderViewToggle();
+    if (state.activeView === 'kanban') {
+      renderKanban();
+    } else if (state.activeView === 'calendar') {
+      renderCalendar();
+    } else {
+      renderList();
+    }
+  }
+
+  function renderSidebar() {
+    const activeAllCount = state.demands.filter((d) => !d.archived && d.status !== 'concluido').length;
+    els.countAllSectors.textContent = activeAllCount;
+    els.navAllSectors.classList.toggle('active', state.activeSectorId === 'all');
+    els.teamCountBadge.textContent = state.team.length;
+
+    els.sectorList.innerHTML = '';
+    state.sectors.forEach((sec) => {
+      const count = state.demands.filter((d) => !d.archived && d.sectorId === sec.id && d.status !== 'concluido').length;
+      const row = document.createElement('div');
+      row.className = 'sector-nav-row';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `sector-nav-item${state.activeSectorId === sec.id ? ' active' : ''}`;
+      btn.innerHTML = `
+        <span class="sector-nav-left">
+          <span class="sector-icon-wrap" style="background:${sec.color}22;color:${sec.color}">
+            ${SECTOR_ICONS[sec.icon] || SECTOR_ICONS.layers}
+          </span>
+          <span class="sector-nav-name">${escapeHTML(sec.name)}</span>
+        </span>
+        <span class="sector-nav-right">
+          <span class="sector-count">${count}</span>
+        </span>
+      `;
+      btn.addEventListener('click', () => {
+        state.activeSectorId = sec.id;
+        uiState.type = 'all';
+        persist();
+        closeMobileSidebar();
+        renderAll();
+      });
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'sector-edit-btn';
+      editBtn.title = `Editar setor ${sec.name}`;
+      editBtn.setAttribute('aria-label', `Editar setor ${sec.name}`);
+      editBtn.innerHTML = `
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      `;
+      editBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSectorModal(sec.id);
+      });
+
+      row.appendChild(btn);
+      row.appendChild(editBtn);
+      els.sectorList.appendChild(row);
+    });
+  }
+
+  function renderHeader() {
+    if (state.activeSectorId === 'all') {
+      els.headerSectorDot.style.background = '#A1A1AA';
+      els.headerSectorTitle.textContent = 'Visão Geral (Todos os Setores)';
+      els.headerSectorDesc.textContent = 'Acompanhamento consolidado de todas as demandas ativas da operação.';
+      els.btnEditCurrentSector.classList.add('hidden');
+    } else {
+      const sec = getSector(state.activeSectorId);
+      els.headerSectorDot.style.background = sec.color;
+      els.headerSectorTitle.textContent = sec.name;
+      els.headerSectorDesc.textContent = sec.description || 'Espaço dedicado às demandas deste setor.';
+      els.btnEditCurrentSector.classList.remove('hidden');
+    }
+  }
+
+  function renderKPIs() {
+    const scoped = getScopedDemands();
+    const active = scoped.filter((d) => d.status !== 'concluido').length;
+    const urgent = scoped.filter((d) => d.status !== 'concluido' && ['Urgente', 'Alta'].includes(d.priority)).length;
+    const due = scoped.filter((d) => {
+      const ds = getDueState(d.dueDate, d.status);
+      return ds === 'overdue' || ds === 'soon';
+    }).length;
+    const scheduled = scoped.filter((d) => d.status === 'agendado').length;
+    const waiting = scoped.filter((d) => ['aguardando_cliente', 'aguardando_interno'].includes(d.status)).length;
+
+    els.kpiActive.textContent = active;
+    els.kpiUrgent.textContent = urgent;
+    els.kpiDue.textContent = due;
+    els.kpiScheduled.textContent = scheduled;
+    els.kpiWaiting.textContent = waiting;
+
+    document.querySelectorAll('.kpi-card').forEach((card) => {
+      card.classList.toggle('active', uiState.kpiFilter === card.dataset.kpi);
+    });
+  }
+
+  function renderFilterOptions() {
+    const scoped = getScopedDemands();
+    const typeSet = new Set();
+    if (state.activeSectorId !== 'all') {
+      const sec = getSector(state.activeSectorId);
+      (sec.types || []).forEach((t) => typeSet.add(t));
+    } else {
+      state.sectors.forEach((sec) => (sec.types || []).forEach((t) => typeSet.add(t)));
+    }
+    scoped.forEach((d) => { if (d.type) typeSet.add(d.type); });
+
+    const prevType = uiState.type;
+    els.filterType.innerHTML = '<option value="all">Todos os tipos</option>';
+    Array.from(typeSet).sort().forEach((t) => {
+      const opt = document.createElement('option');
+      opt.value = t;
+      opt.textContent = t;
+      els.filterType.appendChild(opt);
+    });
+    els.filterType.value = typeSet.has(prevType) ? prevType : 'all';
+    uiState.type = els.filterType.value;
+
+    const prevAssignee = uiState.assignee;
+    els.filterAssignee.innerHTML = '<option value="all">Todos responsáveis</option>';
+    state.team.forEach((member) => {
+      const opt = document.createElement('option');
+      opt.value = member;
+      opt.textContent = member;
+      els.filterAssignee.appendChild(opt);
+    });
+    els.filterAssignee.value = state.team.includes(prevAssignee) ? prevAssignee : 'all';
+    uiState.assignee = els.filterAssignee.value;
+
+    const hasFilters = Boolean(
+      uiState.search.trim() ||
+      uiState.type !== 'all' ||
+      uiState.priority !== 'all' ||
+      uiState.assignee !== 'all' ||
+      uiState.kpiFilter
+    );
+    els.btnClearFilters.classList.toggle('hidden', !hasFilters);
+    els.btnToggleArchive.classList.toggle('active', uiState.showArchived);
+    els.btnToggleArchive.textContent = `${uiState.showArchived ? 'Voltar ao quadro' : 'Arquivo'} (${getArchivedCount()})`;
+  }
+
+  function renderViewToggle() {
+    const v = state.activeView;
+    [['kanban', els.btnViewKanban, els.kanbanBoard],
+     ['list', els.btnViewList, els.listView],
+     ['calendar', els.btnViewCalendar, els.calendarView]].forEach(([key, btn, panel]) => {
+      btn.classList.toggle('active', v === key);
+      btn.setAttribute('aria-selected', String(v === key));
+      panel.classList.toggle('hidden', v !== key);
+    });
+  }
+
+  // ---------------------------------------------------------
+  // Renderização do Calendário (Semana / Mês)
+  // ---------------------------------------------------------
+  function dayKey(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  function startOfWeek(date) {
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    d.setDate(d.getDate() - d.getDay()); // domingo
+    return d;
+  }
+
+  function renderCalendar() {
+    const filtered = getFilteredDemands();
+    const byDay = {};
+    const undated = [];
+    filtered.forEach((d) => {
+      const t = d.dueDate ? new Date(d.dueDate) : null;
+      if (!t || Number.isNaN(t.getTime())) { undated.push(d); return; }
+      (byDay[dayKey(t)] = byDay[dayKey(t)] || []).push(d);
+    });
+    Object.values(byDay).forEach((arr) => arr.sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)));
+
+    const isWeek = uiState.calMode === 'week';
+    els.btnCalWeek.classList.toggle('active', isWeek);
+    els.btnCalMonth.classList.toggle('active', !isWeek);
+
+    const anchor = uiState.calAnchor;
+    let start;
+    let days;
+    if (isWeek) {
+      start = startOfWeek(anchor);
+      days = 7;
+      const end = new Date(start); end.setDate(end.getDate() + 6);
+      const f = (x) => x.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+      els.calTitle.textContent = `${f(start)} – ${f(end)} de ${end.getFullYear()}`;
+    } else {
+      const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+      start = startOfWeek(first);
+      const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+      days = Math.ceil((last.getDate() + first.getDay()) / 7) * 7;
+      const title = first.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      els.calTitle.textContent = title.charAt(0).toUpperCase() + title.slice(1);
+    }
+
+    const todayKey = dayKey(new Date());
+    const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    els.calGrid.className = `cal-grid ${isWeek ? 'cal-week' : 'cal-month'}`;
+    els.calGrid.innerHTML = weekdays.map((w) => `<div class="cal-weekday">${w}</div>`).join('');
+
+    for (let i = 0; i < days; i++) {
+      const day = new Date(start);
+      day.setDate(start.getDate() + i);
+      const key = dayKey(day);
+      const items = byDay[key] || [];
+      const outside = !isWeek && day.getMonth() !== anchor.getMonth();
+      const cell = document.createElement('div');
+      cell.className = `cal-day${key === todayKey ? ' cal-today' : ''}${outside ? ' cal-outside' : ''}`;
+
+      const maxItems = isWeek ? items.length : 3;
+      const eventsHTML = items.slice(0, maxItems).map((d) => {
+        const color = getStatusColor(d.status);
+        const time = new Date(d.dueDate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const st = getDueState(d.dueDate, d.status);
+        const cls = st === 'overdue' ? ' cal-event-overdue' : st === 'done' ? ' cal-event-done' : '';
+        return `<button type="button" class="cal-event${cls}" style="border-left-color:${color}" data-open-detail="${d.id}" title="${escapeHTML(d.client)} · ${escapeHTML(d.type)}">
+          <span class="cal-event-time">${time}</span>
+          <span class="cal-event-title">${escapeHTML(d.title)}</span>
+          <span class="cal-event-meta">${escapeHTML(d.client)} · ${escapeHTML(d.type)}</span>
+        </button>`;
+      }).join('');
+      const more = items.length > maxItems
+        ? `<button type="button" class="cal-more" data-cal-day="${key}">+${items.length - maxItems} mais</button>` : '';
+
+      cell.innerHTML = `<div class="cal-day-head"><span class="cal-day-num">${day.getDate()}</span></div>${eventsHTML}${more}`;
+      els.calGrid.appendChild(cell);
+    }
+
+    els.calGrid.querySelectorAll('[data-open-detail]').forEach((btn) => {
+      btn.addEventListener('click', () => openDetailModal(btn.dataset.openDetail));
+    });
+    els.calGrid.querySelectorAll('[data-cal-day]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [y, m, d] = btn.dataset.calDay.split('-').map(Number);
+        uiState.calAnchor = new Date(y, m - 1, d);
+        uiState.calMode = 'week';
+        renderCalendar();
+      });
+    });
+
+    if (undated.length) {
+      els.calUndated.classList.remove('hidden');
+      els.calUndated.innerHTML = `<strong>Sem prazo (${undated.length}):</strong> ` + undated.map((d) =>
+        `<button type="button" class="cal-undated-chip" data-open-detail="${d.id}">${escapeHTML(d.title)}</button>`).join('');
+      els.calUndated.querySelectorAll('[data-open-detail]').forEach((btn) => {
+        btn.addEventListener('click', () => openDetailModal(btn.dataset.openDetail));
+      });
+    } else {
+      els.calUndated.classList.add('hidden');
+    }
+  }
+
+  function shiftCalendar(dir) {
+    const a = new Date(uiState.calAnchor);
+    if (uiState.calMode === 'week') a.setDate(a.getDate() + 7 * dir);
+    else { a.setDate(1); a.setMonth(a.getMonth() + dir); }
+    uiState.calAnchor = a;
+    renderCalendar();
+  }
+
+  // ---------------------------------------------------------
+  // Renderização do Quadro Kanban (com Drag-and-Drop)
+  // ---------------------------------------------------------
+  function sortDemands(list, mode) {
+    if (!mode) return list;
+    const prio = { Urgente: 0, Alta: 1, Normal: 2, Baixa: 3 };
+    const dueTs = (d) => {
+      const t = d.dueDate ? new Date(d.dueDate).getTime() : NaN;
+      return Number.isNaN(t) ? Infinity : t;
+    };
+    const byDue = (a, b) => {
+      const x = dueTs(a), y = dueTs(b);
+      return x === y ? 0 : x < y ? -1 : 1;
+    };
+    const byPrio = (a, b) => (prio[a.priority] ?? 2) - (prio[b.priority] ?? 2);
+    return [...list].sort(mode === 'due' ? (a, b) => byDue(a, b) || byPrio(a, b) : (a, b) => byPrio(a, b) || byDue(a, b));
+  }
+
+  function renderKanban() {
+    const filtered = getFilteredDemands();
+    els.kanbanBoard.innerHTML = '';
+
+    STATUS_DEFS.forEach((statusDef) => {
+      const color = getStatusColor(statusDef.id);
+      const colDemands = sortDemands(filtered.filter((d) => d.status === statusDef.id), uiState.columnSort[statusDef.id]);
+      const sortMode = uiState.columnSort[statusDef.id] || '';
+      const sortLabel = sortMode === 'due' ? 'Prazo' : sortMode === 'priority' ? 'Prioridade' : '';
+
+      const col = document.createElement('div');
+      col.className = 'kanban-col';
+      col.dataset.status = statusDef.id;
+      col.style.setProperty('--col-color', color);
+
+      col.innerHTML = `
+        <div class="kanban-col-header">
+          <div class="kanban-col-title-wrap">
+            <button type="button" class="col-color-trigger" data-status-color="${statusDef.id}" title="Alterar cor de ${escapeHTML(statusDef.label)}" aria-label="Alterar cor de ${escapeHTML(statusDef.label)}"></button>
+            <span class="kanban-col-title">${escapeHTML(statusDef.label)}</span>
+            <span class="kanban-col-count">${colDemands.length}</span>
+          </div>
+          <div class="kanban-col-actions">
+            ${statusDef.id === 'concluido' && !uiState.showArchived ? '<button type="button" class="col-sort-btn" data-archive-completed title="Arquivar concluídas antigas (sem apagar)">🗄 Arquivar</button>' : ''}
+            <button type="button" class="col-sort-btn${sortMode ? ' active' : ''}" data-sort-col="${statusDef.id}" title="Ordenar: ${sortLabel ? 'por ' + sortLabel.toLowerCase() + ' (clique para alternar)' : 'manual (clique para ordenar por prazo)'}">⇅${sortLabel ? ' ' + sortLabel : ''}</button>
+            <button type="button" class="icon-btn-xs" data-quick-add="${statusDef.id}" title="Nova demanda em ${escapeHTML(statusDef.label)}">+</button>
+          </div>
+        </div>
+        <div class="kanban-col-body"></div>
+      `;
+
+      // Popover de cor na coluna
+      col.querySelector('.col-color-trigger').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openColumnColorPopover(statusDef.id, e.currentTarget);
+      });
+
+      const archiveBtn = col.querySelector('[data-archive-completed]');
+      if (archiveBtn) archiveBtn.addEventListener('click', archiveCompleted);
+
+      // Ordenação automática: manual → prazo → prioridade → manual
+      col.querySelector('[data-sort-col]').addEventListener('click', () => {
+        const next = { '': 'due', due: 'priority', priority: '' }[uiState.columnSort[statusDef.id] || ''];
+        if (next) uiState.columnSort[statusDef.id] = next; else delete uiState.columnSort[statusDef.id];
+        localStorage.setItem('kanbanColumnSort', JSON.stringify(uiState.columnSort));
+        renderKanban();
+      });
+
+      // Botão + rápido na coluna
+      col.querySelector('[data-quick-add]').addEventListener('click', () => {
+        openNewDemandModal(statusDef.id);
+      });
+
+      // Drag-and-Drop na coluna
+      col.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        col.classList.add('drag-over');
+      });
+      col.addEventListener('dragleave', (e) => {
+        if (!col.contains(e.relatedTarget)) {
+          col.classList.remove('drag-over');
+        }
+      });
+      col.addEventListener('drop', (e) => {
+        e.preventDefault();
+        col.classList.remove('drag-over');
+        const demandId = e.dataTransfer.getData('text/plain') || uiState.draggedDemandId;
+        if (demandId) {
+          updateDemandStatus(demandId, statusDef.id);
+        }
+      });
+
+      const body = col.querySelector('.kanban-col-body');
+      if (colDemands.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'kanban-empty';
+        empty.textContent = 'Arraste ou crie uma demanda aqui';
+        body.appendChild(empty);
+      } else {
+        colDemands.forEach((d) => {
+          body.appendChild(createDemandCard(d, color));
+        });
+      }
+
+      els.kanbanBoard.appendChild(col);
+    });
+  }
+
+  function createDemandCard(d, statusColor) {
+    const sector = getSector(d.sectorId);
+    const card = document.createElement('article');
+    card.className = 'demand-card';
+    card.draggable = true;
+    card.dataset.id = d.id;
+    card.style.setProperty('--card-status-color', statusColor);
+
+    const dueState = getDueState(d.dueDate, d.status);
+    const dueClass = dueState === 'overdue' ? 'due-overdue' : dueState === 'soon' ? 'due-soon' : dueState === 'done' ? 'due-done' : 'due-ok';
+
+    const totalChecks = (d.checklist || []).length;
+    const doneChecks = (d.checklist || []).filter((c) => c.done).length;
+
+    const showSectorBadge = state.activeSectorId === 'all';
+
+    card.innerHTML = `
+      <div class="card-badges">
+        ${showSectorBadge ? `<span class="badge badge-sector"><span class="badge-sector-dot" style="background:${sector.color}"></span>${escapeHTML(sector.name)}</span>` : ''}
+        <span class="badge badge-type">${escapeHTML(d.type)}</span>
+        <span class="badge badge-prio-${escapeHTML(d.priority)}">${escapeHTML(d.priority)}</span>
+      </div>
+      <div class="card-client">${escapeHTML(d.client)}</div>
+      <div class="card-title">${escapeHTML(d.title)}</div>
+      <div class="card-meta">
+        <div class="card-meta-left">
+          ${d.archived ? '<span class="badge badge-type">Arquivada</span>' : ''}
+      ${d.dueDate ? `<span class="due-tag ${dueClass}">${formatDateTimeBR(d.dueDate)}</span>` : ''}
+          ${totalChecks > 0 ? `<span title="Checklist">☑ ${doneChecks}/${totalChecks}</span>` : ''}
+        </div>
+        <span class="avatar-pill" title="Responsável: ${escapeHTML(d.assignee)}">${escapeHTML(getInitials(d.assignee))}</span>
+      </div>
+    `;
+
+    card.addEventListener('click', () => openDetailModal(d.id));
+    card.addEventListener('dragstart', (e) => {
+      uiState.draggedDemandId = d.id;
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', d.id);
+    });
+    card.addEventListener('dragend', () => {
+      uiState.draggedDemandId = null;
+      card.classList.remove('dragging');
+      document.querySelectorAll('.kanban-col.drag-over').forEach((c) => c.classList.remove('drag-over'));
+    });
+
+    return card;
+  }
+
+  // ---------------------------------------------------------
+  // Renderização da Visualização em Lista (Edição Inline)
+  // ---------------------------------------------------------
+  function renderList() {
+    const filtered = getFilteredDemands();
+    els.listTableBody.innerHTML = '';
+
+    if (filtered.length === 0) {
+      els.listEmptyState.classList.remove('hidden');
+      return;
+    }
+    els.listEmptyState.classList.add('hidden');
+
+    filtered.forEach((d) => {
+      const sector = getSector(d.sectorId);
+      const statusColor = getStatusColor(d.status);
+      const dueState = getDueState(d.dueDate, d.status);
+      const dueClass = dueState === 'overdue' ? 'due-overdue' : dueState === 'soon' ? 'due-soon' : dueState === 'done' ? 'due-done' : 'due-ok';
+
+      const tr = document.createElement('tr');
+
+      const sectorOptions = state.sectors
+        .map((s) => `<option value="${s.id}" ${s.id === d.sectorId ? 'selected' : ''}>${escapeHTML(s.name)}</option>`)
+        .join('');
+
+      const statusOptions = STATUS_DEFS
+        .map((st) => `<option value="${st.id}" ${st.id === d.status ? 'selected' : ''}>${escapeHTML(st.label)}</option>`)
+        .join('');
+
+      tr.innerHTML = `
+        <td>
+          <div class="inline-sector-wrap">
+            <span class="field-dot" style="background:${sector.color}"></span>
+            <select data-inline-sector="${d.id}" aria-label="Alterar setor">${sectorOptions}</select>
+          </div>
+        </td>
+        <td>
+          <div class="table-client">${escapeHTML(d.client)} · ${escapeHTML(d.channel)}</div>
+          <button type="button" class="table-title-btn" data-open-detail="${d.id}">${escapeHTML(d.title)}</button>
+        </td>
+        <td><span class="badge badge-type">${escapeHTML(d.type)}</span></td>
+        <td><span class="badge badge-prio-${escapeHTML(d.priority)}">${escapeHTML(d.priority)}</span></td>
+        <td>
+          <div class="inline-status-wrap" style="border-color:${statusColor}66">
+            <span class="field-dot" style="background:${statusColor}"></span>
+            <select data-inline-status="${d.id}" aria-label="Alterar status">${statusOptions}</select>
+          </div>
+        </td>
+        <td>${d.dueDate ? `<span class="due-tag ${dueClass}">${formatDateTimeBR(d.dueDate)}</span>` : '<span class="muted-xs">Sem prazo</span>'}</td>
+        <td><span class="avatar-pill" title="${escapeHTML(d.assignee)}">${escapeHTML(getInitials(d.assignee))}</span></td>
+        <td class="td-actions">
+          <button type="button" class="btn-ghost-xs" data-open-detail="${d.id}">Abrir</button>
+        </td>
+      `;
+
+      tr.querySelector(`[data-inline-sector="${d.id}"]`).addEventListener('change', (e) => {
+        updateDemandSector(d.id, e.target.value);
+      });
+
+      tr.querySelector(`[data-inline-status="${d.id}"]`).addEventListener('change', (e) => {
+        updateDemandStatus(d.id, e.target.value);
+      });
+
+      tr.querySelectorAll(`[data-open-detail="${d.id}"]`).forEach((btn) => {
+        btn.addEventListener('click', () => openDetailModal(d.id));
+      });
+
+      els.listTableBody.appendChild(tr);
+    });
+  }
+
+  // ---------------------------------------------------------
+  // Ações de Negócio (Status, Setor e Cores Sincronizadas)
+  // ---------------------------------------------------------
+  function updateDemandStatus(demandId, newStatus) {
+    const demand = state.demands.find((d) => d.id === demandId);
+    if (!demand || demand.status === newStatus) return;
+    const oldLabel = getStatusDef(demand.status).label;
+    const newLabel = getStatusDef(newStatus).label;
+    demand.status = newStatus;
+    demand.logs = demand.logs || [];
+    demand.logs.unshift({
+      time: nowISO(),
+      text: `Status alterado de "${oldLabel}" para "${newLabel}".`
+    });
+    persist();
+    renderAll();
+    showToast(`Movido para ${newLabel}`);
+  }
+
+  function updateDemandSector(demandId, newSectorId) {
+    const demand = state.demands.find((d) => d.id === demandId);
+    if (!demand || demand.sectorId === newSectorId) return;
+    const oldSector = getSector(demand.sectorId);
+    const newSector = getSector(newSectorId);
+    demand.sectorId = newSectorId;
+    demand.logs = demand.logs || [];
+    demand.logs.unshift({
+      time: nowISO(),
+      text: `Demanda transferida do setor "${oldSector.name}" para "${newSector.name}".`
+    });
+    persist();
+    renderAll();
+    showToast(`Transferido para ${newSector.name}`);
+  }
+
+  function setStatusColor(statusId, hexColor) {
+    const clean = normalizeHex(hexColor) || getStatusDef(statusId).defaultColor;
+    state.statusColors[statusId] = clean;
+    persist();
+    renderAll();
+    syncAllStatusColorWidgets();
+  }
+
+  function resetStatusColor(statusId) {
+    setStatusColor(statusId, getStatusDef(statusId).defaultColor);
+    showToast('Cor padrão restaurada');
+  }
+
+  function normalizeHex(val) {
+    if (!val) return null;
+    const v = val.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toUpperCase();
+    return null;
+  }
+
+  // ---------------------------------------------------------
+  // Sincronização dos Seletores de Cor do Status
+  // ---------------------------------------------------------
+  function renderStatusColorWidget(config) {
+    const { statusId, dotEl, previewEl, swatchesEl, pickerEl, hexEl } = config;
+    const def = getStatusDef(statusId);
+    const color = getStatusColor(statusId);
+
+    if (dotEl) dotEl.style.background = color;
+    if (previewEl) {
+      previewEl.style.borderColor = `${color}80`;
+      previewEl.style.background = `${color}1A`;
+      previewEl.querySelector('.pill-dot').style.background = color;
+      previewEl.querySelector('.pill-text').textContent = def.label;
+    }
+    if (pickerEl) pickerEl.value = color.toLowerCase();
+    if (hexEl) hexEl.textContent = color.toUpperCase();
+
+    if (swatchesEl) {
+      swatchesEl.innerHTML = '';
+      COLOR_PALETTE.forEach((swatchColor) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `color-swatch${swatchColor.toUpperCase() === color.toUpperCase() ? ' selected' : ''}`;
+        btn.style.background = swatchColor;
+        btn.title = swatchColor;
+        btn.addEventListener('click', () => setStatusColor(statusId, swatchColor));
+        swatchesEl.appendChild(btn);
+      });
+    }
+  }
+
+  function syncAllStatusColorWidgets() {
+    if (!els.modalNewDemand.classList.contains('hidden')) {
+      renderStatusColorWidget({
+        statusId: els.newStatus.value,
+        dotEl: els.newStatusDot,
+        previewEl: els.newStatusPreview,
+        swatchesEl: els.newStatusSwatches,
+        pickerEl: els.newStatusColorPicker,
+        hexEl: els.newStatusHex
+      });
+    }
+    if (!els.modalDetailDemand.classList.contains('hidden')) {
+      renderStatusColorWidget({
+        statusId: els.editStatus.value,
+        dotEl: els.editStatusDot,
+        previewEl: els.editStatusPreview,
+        swatchesEl: els.editStatusSwatches,
+        pickerEl: els.editStatusColorPicker,
+        hexEl: els.editStatusHex
+      });
+    }
+    if (!els.columnColorPopover.classList.contains('hidden') && uiState.popoverStatusId) {
+      renderPopoverColors(uiState.popoverStatusId);
+    }
+  }
+
+  // Popover de Cor na Coluna Kanban
+  function openColumnColorPopover(statusId, anchorEl) {
+    uiState.popoverStatusId = statusId;
+    renderPopoverColors(statusId);
+    els.columnColorPopover.classList.remove('hidden');
+
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = 264;
+    let left = rect.left;
+    if (left + popW > window.innerWidth - 12) {
+      left = window.innerWidth - popW - 12;
+    }
+    let top = rect.bottom + 8;
+    if (top + 150 > window.innerHeight - 12) {
+      top = rect.top - 150;
+    }
+    els.columnColorPopover.style.left = `${Math.max(12, left)}px`;
+    els.columnColorPopover.style.top = `${Math.max(12, top)}px`;
+  }
+
+  function renderPopoverColors(statusId) {
+    const def = getStatusDef(statusId);
+    const color = getStatusColor(statusId);
+    els.popoverStatusName.textContent = def.label;
+    els.popoverColorPicker.value = color.toLowerCase();
+    els.popoverHexCode.textContent = color.toUpperCase();
+    els.popoverSwatches.innerHTML = '';
+    COLOR_PALETTE.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `color-swatch${c.toUpperCase() === color.toUpperCase() ? ' selected' : ''}`;
+      b.style.background = c;
+      b.addEventListener('click', () => setStatusColor(statusId, c));
+      els.popoverSwatches.appendChild(b);
+    });
+  }
+
+  function closeColumnColorPopover() {
+    uiState.popoverStatusId = null;
+    els.columnColorPopover.classList.add('hidden');
+  }
+
+  // ---------------------------------------------------------
+  // Helpers de Selectores nos Modais
+  // ---------------------------------------------------------
+  function populateSectorSelect(selectEl, dotEl, selectedId) {
+    selectEl.innerHTML = '';
+    state.sectors.forEach((s) => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = s.name;
+      selectEl.appendChild(opt);
+    });
+    const chosen = state.sectors.some((s) => s.id === selectedId) ? selectedId : state.sectors[0].id;
+    selectEl.value = chosen;
+    if (dotEl) dotEl.style.background = getSector(chosen).color;
+  }
+
+  function populateStatusSelect(selectEl, selectedStatus) {
+    selectEl.innerHTML = '';
+    STATUS_DEFS.forEach((st) => {
+      const opt = document.createElement('option');
+      opt.value = st.id;
+      opt.textContent = st.label;
+      selectEl.appendChild(opt);
+    });
+    selectEl.value = selectedStatus || 'triagem';
+  }
+
+  function populateAssigneeSelect(selectEl, selectedMember) {
+    selectEl.innerHTML = '';
+    state.team.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      selectEl.appendChild(opt);
+    });
+    selectEl.value = state.team.includes(selectedMember) ? selectedMember : state.team[0];
+  }
+
+  function renderTypeChips(containerEl, inputEl, sectorId) {
+    const sector = getSector(sectorId);
+    containerEl.innerHTML = '';
+    (sector.types || []).forEach((t) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `chip-btn${inputEl.value.trim().toLowerCase() === t.toLowerCase() ? ' active' : ''}`;
+      chip.textContent = t;
+      chip.addEventListener('click', () => {
+        inputEl.value = t;
+        renderTypeChips(containerEl, inputEl, sectorId);
+      });
+      containerEl.appendChild(chip);
+    });
+  }
+
+  function renderNewModalTemplates(sectorId) {
+    const sector = getSector(sectorId);
+    els.newTemplatesLabel.textContent = `MODELOS RÁPIDOS · ${sector.name.toUpperCase()}`;
+    els.newTemplatesGrid.innerHTML = '';
+
+    const templates = (sector.templates && sector.templates.length)
+      ? sector.templates
+      : (sector.types || ['Atendimento']).slice(0, 3).map((t) => ({
+          label: t,
+          type: t,
+          status: 'triagem',
+          description: `Setor: ${sector.name}\nContato:\nDetalhes da solicitação:`,
+          checklist: ['Analisar solicitação', 'Executar atendimento', 'Validar conclusão']
+        }));
+
+    templates.forEach((tpl) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'template-btn';
+      btn.textContent = tpl.label;
+      btn.addEventListener('click', () => {
+        els.newTemplatesGrid.querySelectorAll('.template-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        els.newType.value = tpl.type;
+        els.newStatus.value = tpl.status || 'triagem';
+        els.newDescription.value = tpl.description || '';
+        uiState.pendingChecklist = (tpl.checklist || []).map((text) => ({ text, done: false }));
+        renderTypeChips(els.newTypeChips, els.newType, els.newSector.value);
+        syncAllStatusColorWidgets();
+      });
+      els.newTemplatesGrid.appendChild(btn);
+    });
+  }
+
+  // ---------------------------------------------------------
+  // Modal: Nova Demanda
+  // ---------------------------------------------------------
+  function openNewDemandModal(initialStatus = 'triagem') {
+    closeColumnColorPopover();
+    els.formNewDemand.reset();
+    uiState.pendingChecklist = [];
+
+    const defaultSectorId = state.activeSectorId === 'all' ? state.sectors[0].id : state.activeSectorId;
+    populateSectorSelect(els.newSector, els.newSectorDot, defaultSectorId);
+    populateStatusSelect(els.newStatus, initialStatus);
+    populateAssigneeSelect(els.newAssignee, state.team[0]);
+
+    const sec = getSector(defaultSectorId);
+    els.newType.value = (sec.types && sec.types[0]) ? sec.types[0] : 'Geral';
+    renderTypeChips(els.newTypeChips, els.newType, defaultSectorId);
+    renderNewModalTemplates(defaultSectorId);
+
+    els.modalNewDemand.classList.remove('hidden');
+    syncAllStatusColorWidgets();
+    setTimeout(() => els.newClient.focus(), 40);
+  }
+
+  function handleCreateDemand(e) {
+    e.preventDefault();
+    const sectorId = els.newSector.value;
+    const type = els.newType.value.trim() || 'Geral';
+    const client = els.newClient.value.trim();
+    const title = els.newTitle.value.trim();
+    if (!client || !title) return;
+
+    const newDemand = {
+      id: `DEM-${state.nextSeq++}`,
+      sectorId,
+      client,
+      title,
+      type,
+      channel: els.newChannel.value,
+      status: els.newStatus.value,
+      priority: els.newPriority.value,
+      assignee: els.newAssignee.value,
+      dueDate: els.newDueDate.value || '',
+      description: els.newDescription.value.trim(),
+      checklist: uiState.pendingChecklist.length ? uiState.pendingChecklist : [],
+      logs: [
+        { time: nowISO(), text: `Demanda criada no setor "${getSector(sectorId).name}".` }
+      ],
+      createdAt: nowISO()
+    };
+
+    state.demands.unshift(newDemand);
+    persist();
+    closeModal('modalNewDemand');
+    renderAll();
+    showToast(`Demanda ${newDemand.id} criada!`);
+  }
+
+  // ---------------------------------------------------------
+  // Modal: Detalhes e Edição da Demanda
+  // ---------------------------------------------------------
+  function openDetailModal(demandId) {
+    closeColumnColorPopover();
+    const d = state.demands.find((item) => item.id === demandId);
+    if (!d) return;
+
+    uiState.editingDemandId = demandId;
+    els.detailIdBadge.textContent = d.id;
+    populateSectorSelect(els.editSector, els.editSectorDot, d.sectorId);
+    populateStatusSelect(els.editStatus, d.status);
+    populateAssigneeSelect(els.editAssignee, d.assignee);
+
+    els.editType.value = d.type;
+    els.editClient.value = d.client;
+    els.editChannel.value = d.channel || 'WhatsApp';
+    els.editTitle.value = d.title;
+    els.editPriority.value = d.priority || 'Normal';
+    els.editDueDate.value = d.dueDate || '';
+    els.editDescription.value = d.description || '';
+    els.detailCreatedAt.textContent = `Criada em ${formatDateTimeBR(d.createdAt)}`;
+    els.btnArchiveDemand.textContent = d.archived ? 'Restaurar do arquivo' : 'Arquivar';
+    els.btnArchiveDemand.classList.toggle('hidden', !d.archived && d.status !== 'concluido');
+
+    renderTypeChips(els.editTypeChips, els.editType, d.sectorId);
+    renderDetailChecklist(d);
+    renderDetailLogs(d);
+
+    els.modalDetailDemand.classList.remove('hidden');
+    syncAllStatusColorWidgets();
+  }
+
+  function renderDetailChecklist(demand) {
+    const items = demand.checklist || [];
+    const done = items.filter((i) => i.done).length;
+    const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+
+    els.checklistProgressText.textContent = `${done}/${items.length}`;
+    els.checklistProgressBar.style.width = `${pct}%`;
+
+    els.detailChecklist.innerHTML = '';
+    items.forEach((item, idx) => {
+      const li = document.createElement('li');
+      li.className = `checklist-item${item.done ? ' done' : ''}`;
+      li.innerHTML = `
+        <label>
+          <input type="checkbox" ${item.done ? 'checked' : ''} />
+          <span>${escapeHTML(item.text)}</span>
+        </label>
+        <button type="button" class="icon-btn-xs" aria-label="Remover item">&times;</button>
+      `;
+      li.querySelector('input').addEventListener('change', (e) => {
+        item.done = e.target.checked;
+        persist();
+        renderDetailChecklist(demand);
+        renderAll();
+      });
+      li.querySelector('button').addEventListener('click', () => {
+        demand.checklist.splice(idx, 1);
+        persist();
+        renderDetailChecklist(demand);
+        renderAll();
+      });
+      els.detailChecklist.appendChild(li);
+    });
+  }
+
+  function renderDetailLogs(demand) {
+    els.detailLogs.innerHTML = '';
+    const logs = demand.logs || [];
+    if (!logs.length) {
+      els.detailLogs.innerHTML = '<li class="muted-xs">Sem registros ainda.</li>';
+      return;
+    }
+    logs.forEach((entry) => {
+      const li = document.createElement('li');
+      li.className = 'log-entry';
+      li.innerHTML = `
+        <div class="log-entry-time">${formatDateTimeBR(entry.time)}</div>
+        <div>${escapeHTML(entry.text)}</div>
+      `;
+      els.detailLogs.appendChild(li);
+    });
+  }
+
+  function handleSaveDemand(e) {
+    e.preventDefault();
+    const d = state.demands.find((item) => item.id === uiState.editingDemandId);
+    if (!d) return;
+
+    const newSectorId = els.editSector.value;
+    const newStatus = els.editStatus.value;
+
+    if (d.sectorId !== newSectorId) {
+      d.logs.unshift({
+        time: nowISO(),
+        text: `Setor alterado de "${getSector(d.sectorId).name}" para "${getSector(newSectorId).name}".`
+      });
+    }
+    if (d.status !== newStatus) {
+      d.logs.unshift({
+        time: nowISO(),
+        text: `Status alterado de "${getStatusDef(d.status).label}" para "${getStatusDef(newStatus).label}".`
+      });
+    }
+
+    d.sectorId = newSectorId;
+    d.type = els.editType.value.trim() || 'Geral';
+    d.client = els.editClient.value.trim();
+    d.channel = els.editChannel.value;
+    d.title = els.editTitle.value.trim();
+    d.status = newStatus;
+    d.priority = els.editPriority.value;
+    d.assignee = els.editAssignee.value;
+    d.dueDate = els.editDueDate.value || '';
+    d.description = els.editDescription.value.trim();
+
+    persist();
+    closeModal('modalDetailDemand');
+    renderAll();
+    showToast('Alterações salvas');
+  }
+
+  // ---------------------------------------------------------
+  // Modal: Criar / Editar Setor
+  // ---------------------------------------------------------
+  function openSectorModal(sectorId = null) {
+    closeColumnColorPopover();
+    uiState.editingSectorId = sectorId;
+
+    if (sectorId) {
+      const sec = getSector(sectorId);
+      els.modalSectorTitle.textContent = `Editar Setor · ${sec.name}`;
+      els.btnSaveSector.textContent = 'Salvar Setor';
+      els.sectorNameInput.value = sec.name;
+      els.sectorDescInput.value = sec.description || '';
+      uiState.tempSectorColor = sec.color || '#3B82F6';
+      uiState.tempSectorIcon = sec.icon || 'layers';
+      uiState.tempSectorTypes = [...(sec.types || [])];
+
+      if (state.sectors.length > 1) {
+        els.sectorDeleteZone.classList.remove('hidden');
+        els.sectorMigrateSelect.innerHTML = '';
+        state.sectors
+          .filter((s) => s.id !== sectorId)
+          .forEach((other) => {
+            const opt = document.createElement('option');
+            opt.value = other.id;
+            opt.textContent = other.name;
+            els.sectorMigrateSelect.appendChild(opt);
+          });
+      } else {
+        els.sectorDeleteZone.classList.add('hidden');
+      }
+    } else {
+      els.modalSectorTitle.textContent = 'Novo Espaço / Setor';
+      els.btnSaveSector.textContent = 'Criar Setor';
+      els.sectorNameInput.value = '';
+      els.sectorDescInput.value = '';
+      uiState.tempSectorColor = '#3B82F6';
+      uiState.tempSectorIcon = 'layers';
+      uiState.tempSectorTypes = ['Geral', 'Urgência'];
+      els.sectorDeleteZone.classList.add('hidden');
+    }
+
+    renderSectorColorControls();
+    renderSectorIconGrid();
+    renderSectorTypesChips();
+    els.modalSector.classList.remove('hidden');
+    setTimeout(() => els.sectorNameInput.focus(), 40);
+  }
+
+  function renderSectorColorControls() {
+    els.sectorColorPicker.value = uiState.tempSectorColor.toLowerCase();
+    els.sectorColorHex.textContent = uiState.tempSectorColor.toUpperCase();
+    els.sectorColorSwatches.innerHTML = '';
+    COLOR_PALETTE.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `color-swatch${c.toUpperCase() === uiState.tempSectorColor.toUpperCase() ? ' selected' : ''}`;
+      b.style.background = c;
+      b.addEventListener('click', () => {
+        uiState.tempSectorColor = c;
+        renderSectorColorControls();
+      });
+      els.sectorColorSwatches.appendChild(b);
+    });
+  }
+
+  function renderSectorIconGrid() {
+    els.sectorIconGrid.innerHTML = '';
+    Object.entries(SECTOR_ICONS).forEach(([key, svg]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `icon-choice-btn${uiState.tempSectorIcon === key ? ' selected' : ''}`;
+      btn.innerHTML = svg;
+      btn.title = key;
+      btn.addEventListener('click', () => {
+        uiState.tempSectorIcon = key;
+        renderSectorIconGrid();
+      });
+      els.sectorIconGrid.appendChild(btn);
+    });
+  }
+
+  function renderSectorTypesChips() {
+    els.sectorTypesChips.innerHTML = '';
+    uiState.tempSectorTypes.forEach((t, idx) => {
+      const span = document.createElement('span');
+      span.className = 'editable-chip';
+      span.innerHTML = `${escapeHTML(t)} <button type="button" aria-label="Remover ${escapeHTML(t)}">&times;</button>`;
+      span.querySelector('button').addEventListener('click', () => {
+        uiState.tempSectorTypes.splice(idx, 1);
+        renderSectorTypesChips();
+      });
+      els.sectorTypesChips.appendChild(span);
+    });
+  }
+
+  function handleSaveSector(e) {
+    e.preventDefault();
+    const name = els.sectorNameInput.value.trim();
+    if (!name) return;
+    const description = els.sectorDescInput.value.trim();
+    const types = uiState.tempSectorTypes.length ? [...uiState.tempSectorTypes] : ['Geral'];
+
+    if (uiState.editingSectorId) {
+      const sec = getSector(uiState.editingSectorId);
+      sec.name = name;
+      sec.description = description;
+      sec.color = uiState.tempSectorColor;
+      sec.icon = uiState.tempSectorIcon;
+      sec.types = types;
+      showToast(`Setor "${name}" atualizado`);
+    } else {
+      const id = 'sec_' + Date.now().toString(36);
+      state.sectors.push({
+        id,
+        name,
+        description,
+        color: uiState.tempSectorColor,
+        icon: uiState.tempSectorIcon,
+        types,
+        templates: []
+      });
+      state.activeSectorId = id;
+      showToast(`Setor "${name}" criado`);
+    }
+
+    persist();
+    closeModal('modalSector');
+    renderAll();
+
+    // Atualiza selects caso outro modal esteja aberto por baixo
+    if (!els.modalNewDemand.classList.contains('hidden')) {
+      populateSectorSelect(els.newSector, els.newSectorDot, els.newSector.value);
+      renderTypeChips(els.newTypeChips, els.newType, els.newSector.value);
+      renderNewModalTemplates(els.newSector.value);
+    }
+    if (!els.modalDetailDemand.classList.contains('hidden')) {
+      populateSectorSelect(els.editSector, els.editSectorDot, els.editSector.value);
+      renderTypeChips(els.editTypeChips, els.editType, els.editSector.value);
+    }
+  }
+
+  function handleDeleteSector() {
+    if (!uiState.editingSectorId || state.sectors.length <= 1) return;
+    const targetSectorId = els.sectorMigrateSelect.value;
+    const deletingSector = getSector(uiState.editingSectorId);
+    const targetSector = getSector(targetSectorId);
+
+    state.demands.forEach((d) => {
+      if (d.sectorId === uiState.editingSectorId) {
+        d.sectorId = targetSectorId;
+        d.logs = d.logs || [];
+        d.logs.unshift({
+          time: nowISO(),
+          text: `Migrada automaticamente do setor excluído "${deletingSector.name}" para "${targetSector.name}".`
+        });
+      }
+    });
+
+    state.sectors = state.sectors.filter((s) => s.id !== uiState.editingSectorId);
+    if (state.activeSectorId === uiState.editingSectorId) {
+      state.activeSectorId = targetSectorId;
+    }
+
+    persist();
+    closeModal('modalSector');
+    renderAll();
+    showToast(`Setor excluído e demandas migradas para ${targetSector.name}`);
+  }
+
+  // ---------------------------------------------------------
+  // Modal: Equipe
+  // ---------------------------------------------------------
+  function openTeamModal() {
+    renderTeamList();
+    els.modalTeam.classList.remove('hidden');
+    setTimeout(() => els.newMemberInput.focus(), 40);
+  }
+
+  function renderTeamList() {
+    els.teamList.innerHTML = '';
+    state.team.forEach((member, idx) => {
+      const li = document.createElement('li');
+      li.className = 'team-member-row';
+      li.innerHTML = `
+        <div class="team-member-info">
+          <span class="avatar-pill">${escapeHTML(getInitials(member))}</span>
+          <span>${escapeHTML(member)}</span>
+        </div>
+        ${idx > 0 ? '<button type="button" class="btn-ghost-xs">Remover</button>' : '<span class="muted-xs">Principal</span>'}
+      `;
+      const removeBtn = li.querySelector('button');
+      if (removeBtn) {
+        removeBtn.addEventListener('click', () => {
+          state.team.splice(idx, 1);
+          state.demands.forEach((d) => {
+            if (d.assignee === member) d.assignee = state.team[0];
+          });
+          persist();
+          renderTeamList();
+          renderAll();
+          showToast(`${member} removido da equipe`);
+        });
+      }
+      els.teamList.appendChild(li);
+    });
+  }
+
+  // ---------------------------------------------------------
+  // Exportar / Importar JSON
+  // ---------------------------------------------------------
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `backup-suporte-kanban-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup JSON exportado');
+  }
+
+  function importBackup(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        state = StorageService.normalizeState(parsed);
+        persist();
+        renderAll();
+        showToast('Backup importado com sucesso');
+      } catch (_err) {
+        showToast('Arquivo JSON inválido');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // ---------------------------------------------------------
+  // Modais e Navegação Mobile
+  // ---------------------------------------------------------
+  function closeModal(id) {
+    $(id).classList.add('hidden');
+  }
+
+  function closeMobileSidebar() {
+    els.appShell.classList.remove('mobile-sidebar-open');
+  }
+
+  // ---------------------------------------------------------
+  // Event Listeners
+  // ---------------------------------------------------------
+  function bindEvents() {
+    els.btnToggleSidebar.addEventListener('click', () => {
+      els.appShell.classList.toggle('sidebar-collapsed');
+    });
+
+    els.btnMobileMenu.addEventListener('click', () => {
+      els.appShell.classList.toggle('mobile-sidebar-open');
+    });
+
+    els.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+
+    els.navAllSectors.addEventListener('click', () => {
+      state.activeSectorId = 'all';
+      uiState.type = 'all';
+      persist();
+      closeMobileSidebar();
+      renderAll();
+    });
+
+    els.btnNewSector.addEventListener('click', () => openSectorModal(null));
+    els.btnEditCurrentSector.addEventListener('click', () => {
+      if (state.activeSectorId !== 'all') openSectorModal(state.activeSectorId);
+    });
+
+    els.btnOpenTeam.addEventListener('click', openTeamModal);
+    els.btnExportJson.addEventListener('click', exportBackup);
+    els.btnImportJson.addEventListener('click', () => els.importFileInput.click());
+    els.importFileInput.addEventListener('change', (e) => {
+      importBackup(e.target.files[0]);
+      e.target.value = '';
+    });
+
+    els.btnViewKanban.addEventListener('click', () => {
+      state.activeView = 'kanban';
+      persist();
+      renderAll();
+    });
+    els.btnViewList.addEventListener('click', () => {
+      state.activeView = 'list';
+      persist();
+      renderAll();
+    });
+
+    els.btnViewCalendar.addEventListener('click', () => {
+      state.activeView = 'calendar';
+      persist();
+      renderAll();
+    });
+    els.btnCalPrev.addEventListener('click', () => shiftCalendar(-1));
+    els.btnCalNext.addEventListener('click', () => shiftCalendar(1));
+    els.btnCalToday.addEventListener('click', () => { uiState.calAnchor = new Date(); renderCalendar(); });
+    els.btnCalWeek.addEventListener('click', () => { uiState.calMode = 'week'; renderCalendar(); });
+    els.btnCalMonth.addEventListener('click', () => { uiState.calMode = 'month'; renderCalendar(); });
+
+    els.btnNewDemand.addEventListener('click', () => openNewDemandModal('triagem'));
+
+    // KPIs clicáveis
+    document.querySelectorAll('.kpi-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const key = card.dataset.kpi;
+        uiState.kpiFilter = uiState.kpiFilter === key ? null : key;
+        renderAll();
+      });
+    });
+
+    // Filtros
+    els.filterSearch.addEventListener('input', (e) => {
+      uiState.search = e.target.value;
+      renderAll();
+    });
+    els.filterType.addEventListener('change', (e) => {
+      uiState.type = e.target.value;
+      renderAll();
+    });
+    els.filterPriority.addEventListener('change', (e) => {
+      uiState.priority = e.target.value;
+      renderAll();
+    });
+    els.filterAssignee.addEventListener('change', (e) => {
+      uiState.assignee = e.target.value;
+      renderAll();
+    });
+    els.btnClearFilters.addEventListener('click', () => {
+      uiState.search = '';
+      uiState.type = 'all';
+      uiState.priority = 'all';
+      uiState.assignee = 'all';
+      uiState.kpiFilter = null;
+      els.filterSearch.value = '';
+      els.filterPriority.value = 'all';
+      renderAll();
+    });
+
+    // Popover de cor no Kanban
+    els.btnClosePopover.addEventListener('click', closeColumnColorPopover);
+    els.popoverColorPicker.addEventListener('input', (e) => {
+      if (uiState.popoverStatusId) setStatusColor(uiState.popoverStatusId, e.target.value);
+    });
+    els.btnPopoverResetColor.addEventListener('click', () => {
+      if (uiState.popoverStatusId) resetStatusColor(uiState.popoverStatusId);
+    });
+    document.addEventListener('click', (e) => {
+      if (
+        !els.columnColorPopover.classList.contains('hidden') &&
+        !els.columnColorPopover.contains(e.target) &&
+        !e.target.closest('.col-color-trigger')
+      ) {
+        closeColumnColorPopover();
+      }
+    });
+
+    // Fechar modais via data-close-modal e clique no backdrop
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll('.modal-overlay').forEach((overlay) => {
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) overlay.classList.add('hidden');
+      });
+    });
+
+    // Form Nova Demanda
+    els.newSector.addEventListener('change', () => {
+      const sec = getSector(els.newSector.value);
+      els.newSectorDot.style.background = sec.color;
+      renderTypeChips(els.newTypeChips, els.newType, sec.id);
+      renderNewModalTemplates(sec.id);
+    });
+    els.btnEditSectorFromNew.addEventListener('click', () => openSectorModal(els.newSector.value));
+    els.newType.addEventListener('input', () => renderTypeChips(els.newTypeChips, els.newType, els.newSector.value));
+    els.newStatus.addEventListener('change', syncAllStatusColorWidgets);
+    els.newStatusColorPicker.addEventListener('input', (e) => setStatusColor(els.newStatus.value, e.target.value));
+    els.btnNewStatusResetColor.addEventListener('click', () => resetStatusColor(els.newStatus.value));
+    els.formNewDemand.addEventListener('submit', handleCreateDemand);
+
+    // Form Detalhes/Edição
+    els.editSector.addEventListener('change', () => {
+      const sec = getSector(els.editSector.value);
+      els.editSectorDot.style.background = sec.color;
+      renderTypeChips(els.editTypeChips, els.editType, sec.id);
+    });
+    els.btnEditSectorFromDetail.addEventListener('click', () => openSectorModal(els.editSector.value));
+    els.editType.addEventListener('input', () => renderTypeChips(els.editTypeChips, els.editType, els.editSector.value));
+    els.editStatus.addEventListener('change', syncAllStatusColorWidgets);
+    els.editStatusColorPicker.addEventListener('input', (e) => setStatusColor(els.editStatus.value, e.target.value));
+    els.btnEditStatusResetColor.addEventListener('click', () => resetStatusColor(els.editStatus.value));
+    els.formEditDemand.addEventListener('submit', handleSaveDemand);
+
+    els.btnAddChecklistItem.addEventListener('click', () => {
+      const text = els.newChecklistInput.value.trim();
+      const d = state.demands.find((item) => item.id === uiState.editingDemandId);
+      if (!text || !d) return;
+      d.checklist = d.checklist || [];
+      d.checklist.push({ text, done: false });
+      els.newChecklistInput.value = '';
+      persist();
+      renderDetailChecklist(d);
+      renderAll();
+    });
+
+    els.btnAddLogItem.addEventListener('click', () => {
+      const text = els.newLogInput.value.trim();
+      const d = state.demands.find((item) => item.id === uiState.editingDemandId);
+      if (!text || !d) return;
+      d.logs = d.logs || [];
+      d.logs.unshift({ time: nowISO(), text });
+      els.newLogInput.value = '';
+      persist();
+      renderDetailLogs(d);
+    });
+
+    els.btnToggleArchive.addEventListener('click', () => {
+      uiState.showArchived = !uiState.showArchived;
+      renderAll();
+    });
+    els.btnArchiveDemand.addEventListener('click', () => {
+      const d = state.demands.find((item) => item.id === uiState.editingDemandId);
+      if (!d) return;
+      setArchived(d, !d.archived);
+      closeModal('modalDetailDemand');
+      showToast(d.archived ? `Demanda ${d.id} arquivada` : `Demanda ${d.id} restaurada`);
+    });
+
+    els.btnDeleteDemand.addEventListener('click', () => {
+      const d = state.demands.find((item) => item.id === uiState.editingDemandId);
+      if (!d) return;
+      state.demands = state.demands.filter((item) => item.id !== d.id);
+      persist();
+      closeModal('modalDetailDemand');
+      renderAll();
+      showToast(`Demanda ${d.id} excluída`);
+    });
+
+    // Form Setor
+    els.sectorColorPicker.addEventListener('input', (e) => {
+      uiState.tempSectorColor = e.target.value.toUpperCase();
+      renderSectorColorControls();
+    });
+    els.btnAddSectorType.addEventListener('click', () => {
+      const val = els.sectorNewTypeInput.value.trim();
+      if (!val) return;
+      if (!uiState.tempSectorTypes.includes(val)) {
+        uiState.tempSectorTypes.push(val);
+        renderSectorTypesChips();
+      }
+      els.sectorNewTypeInput.value = '';
+    });
+    els.formSector.addEventListener('submit', handleSaveSector);
+    els.btnDeleteSector.addEventListener('click', handleDeleteSector);
+
+    // Equipe
+    els.btnAddMember.addEventListener('click', () => {
+      const name = els.newMemberInput.value.trim();
+      if (!name || state.team.includes(name)) return;
+      state.team.push(name);
+      els.newMemberInput.value = '';
+      persist();
+      renderTeamList();
+      renderAll();
+      showToast(`${name} adicionado à equipe`);
+    });
+
+    // Atalhos de Teclado
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      const isTyping = ['input', 'textarea', 'select'].includes(tag);
+
+      if (e.key === 'Escape') {
+        closeColumnColorPopover();
+        ['modalSector', 'modalTeam', 'modalNewDemand', 'modalDetailDemand'].forEach((id) => {
+          if (!$(id).classList.contains('hidden')) closeModal(id);
+        });
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        els.filterSearch.focus();
+      } else if (e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        openNewDemandModal('triagem');
+      }
+    });
+  }
+
+  // Inicialização
+  bindEvents();
+  renderAll();
+})();

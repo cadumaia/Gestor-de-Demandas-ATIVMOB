@@ -36,35 +36,46 @@
     wrench:    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'
   };
 
+  const SECTOR_TABS = {
+    suporte_geral: [
+      { id: 'rotinas',      label: 'Rotinas' },
+      { id: 'documentacao', label: 'Documentação' },
+      { id: 'treinamentos', label: 'Treinamentos' }
+    ]
+  };
+
   const DEFAULT_SECTORS = [
     {
       id: 'suporte_geral',
       name: 'Suporte Geral',
-      description: 'Atendimentos técnicos da plataforma, dúvidas operacionais e treinamentos.',
+      description: 'Atendimentos técnicos da plataforma, rotinas, documentação e treinamentos.',
       color: '#3B82F6',
       icon: 'headset',
-      types: ['Técnico', 'Treinamento', 'Dúvida', 'Orientação'],
+      types: ['Técnico', 'Treinamento', 'Documentação', 'Dúvida', 'Orientação'],
       templates: [
         {
           label: 'Suporte Técnico',
           type: 'Técnico',
+          tabId: 'rotinas',
           status: 'triagem',
           description: 'Contato do cliente:\nMódulo / Tela afetada:\nCenário / Erro relatado:\nSolução aplicada:',
           checklist: ['Reproduzir o erro na plataforma', 'Identificar causa (operação, cadastro ou bug)', 'Aplicar correção ou escalar', 'Confirmar funcionamento com o cliente']
         },
         {
+          label: 'Documentação',
+          type: 'Documentação',
+          tabId: 'documentacao',
+          status: 'triagem',
+          description: 'Tema / Processo:\nPúblico-alvo (interno / cliente):\nLink ou local de publicação:\nPontos principais:',
+          checklist: ['Levantar fluxo e prints atualizados', 'Redigir passo a passo', 'Revisar com a equipe', 'Publicar na base de conhecimento']
+        },
+        {
           label: 'Treinamento',
           type: 'Treinamento',
+          tabId: 'treinamentos',
           status: 'agendado',
           description: 'Participantes e perfis:\nEscopo / Módulos a abordar:\nLink da reunião:\nObservações pós-sessão:',
           checklist: ['Confirmar data, hora e participantes', 'Enviar convite e link', 'Testar ambiente e acessos', 'Realizar treinamento', 'Enviar material/gravação']
-        },
-        {
-          label: 'Dúvida / Orientação',
-          type: 'Orientação',
-          status: 'atendimento',
-          description: 'Contato do cliente:\nDúvida apresentada:\nMaterial / Procedimento enviado:',
-          checklist: ['Entender fluxo do cliente', 'Enviar orientação passo a passo', 'Validar se dúvida foi sanada']
         }
       ]
     },
@@ -226,6 +237,7 @@
       {
         id: 'DEM-101',
         sectorId: 'suporte_geral',
+        tabId: 'rotinas',
         client: 'Leco Motos',
         title: 'Ajuste nas áreas de mapa para entrega expressa',
         type: 'Técnico',
@@ -248,6 +260,7 @@
       {
         id: 'DEM-102',
         sectorId: 'suporte_geral',
+        tabId: 'treinamentos',
         client: 'Distribuidora Horizonte',
         title: 'Treinamento inicial do painel de acompanhamento',
         type: 'Treinamento',
@@ -270,6 +283,7 @@
       {
         id: 'DEM-103',
         sectorId: 'suporte_geral',
+        tabId: 'rotinas',
         client: 'TransNorte Log',
         title: 'Erro ao exportar relatório mensal em CSV',
         type: 'Técnico',
@@ -442,6 +456,7 @@
     return {
       version: 2,
       activeSectorId: 'suporte_geral',
+      activeSectorTab: 'rotinas',
       activeView: 'kanban',
       sectors: JSON.parse(JSON.stringify(DEFAULT_SECTORS)),
       statusColors,
@@ -497,6 +512,7 @@
       return {
         version: 2,
         activeSectorId,
+        activeSectorTab: (SECTOR_TABS.suporte_geral.some((t) => t.id === s.activeSectorTab)) ? s.activeSectorTab : 'rotinas',
         activeView: ['list', 'calendar'].includes(s.activeView) ? s.activeView : 'kanban',
         sectors,
         statusColors,
@@ -558,6 +574,7 @@
     headerSectorTitle: $('headerSectorTitle'),
     headerSectorDesc: $('headerSectorDesc'),
     btnEditCurrentSector: $('btnEditCurrentSector'),
+    sectorTabsBar: $('sectorTabsBar'),
     btnViewKanban: $('btnViewKanban'),
     btnViewList: $('btnViewList'),
     btnToggleArchive: $('btnToggleArchive'),
@@ -609,6 +626,8 @@
     btnEditSectorFromNew: $('btnEditSectorFromNew'),
     newType: $('newType'),
     newTypeChips: $('newTypeChips'),
+    newTabGroup: $('newTabGroup'),
+    newTab: $('newTab'),
     newClient: $('newClient'),
     newChannel: $('newChannel'),
     newTitle: $('newTitle'),
@@ -633,6 +652,8 @@
     btnEditSectorFromDetail: $('btnEditSectorFromDetail'),
     editType: $('editType'),
     editTypeChips: $('editTypeChips'),
+    editTabGroup: $('editTabGroup'),
+    editTab: $('editTab'),
     editClient: $('editClient'),
     editChannel: $('editChannel'),
     editTitle: $('editTitle'),
@@ -727,6 +748,31 @@
     return state.sectors.find((s) => s.id === id) || state.sectors[0];
   }
 
+  function getSectorTabs(sectorId) {
+    return SECTOR_TABS[sectorId] || [];
+  }
+
+  function getActiveSectorTab(sectorId = state.activeSectorId) {
+    const tabs = getSectorTabs(sectorId);
+    if (!tabs.length) return '';
+    return tabs.some((t) => t.id === state.activeSectorTab) ? state.activeSectorTab : tabs[0].id;
+  }
+
+  function getDemandTabId(demand) {
+    const tabs = getSectorTabs(demand.sectorId);
+    if (!tabs.length) return '';
+    if (demand.tabId && tabs.some((t) => t.id === demand.tabId)) return demand.tabId;
+    const typeLower = (demand.type || '').toLowerCase();
+    if (typeLower.includes('treinamento')) return 'treinamentos';
+    if (typeLower.includes('documenta')) return 'documentacao';
+    return tabs[0].id;
+  }
+
+  function getTabLabel(sectorId, tabId) {
+    const tab = getSectorTabs(sectorId).find((t) => t.id === tabId);
+    return tab ? tab.label : '';
+  }
+
   function getStatusDef(id) {
     return STATUS_DEFS.find((s) => s.id === id) || STATUS_DEFS[0];
   }
@@ -748,7 +794,10 @@
   function getScopedDemands(includeArchived = false) {
     const base = includeArchived ? state.demands : state.demands.filter((d) => !d.archived);
     if (state.activeSectorId === 'all') return base;
-    return base.filter((d) => d.sectorId === state.activeSectorId);
+    const inSector = base.filter((d) => d.sectorId === state.activeSectorId);
+    const activeTab = getActiveSectorTab(state.activeSectorId);
+    if (!activeTab) return inSector;
+    return inSector.filter((d) => getDemandTabId(d) === activeTab);
   }
 
   function getArchivedCount() {
@@ -828,6 +877,7 @@
     }
     renderSidebar();
     renderHeader();
+    renderSectorTabs();
     renderKPIs();
     renderFilterOptions();
     renderViewToggle();
@@ -909,6 +959,33 @@
       els.headerSectorDesc.textContent = sec.description || 'Espaço dedicado às demandas deste setor.';
       els.btnEditCurrentSector.classList.remove('hidden');
     }
+  }
+
+  function renderSectorTabs() {
+    const tabs = state.activeSectorId === 'all' ? [] : getSectorTabs(state.activeSectorId);
+    if (!tabs.length) {
+      els.sectorTabsBar.classList.add('hidden');
+      return;
+    }
+
+    const activeTab = getActiveSectorTab(state.activeSectorId);
+    const counts = {};
+    tabs.forEach((t) => { counts[t.id] = 0; });
+    state.demands.forEach((d) => {
+      if (!d.archived && d.sectorId === state.activeSectorId && d.status !== 'concluido') {
+        const tid = getDemandTabId(d);
+        if (counts[tid] !== undefined) counts[tid]++;
+      }
+    });
+
+    els.sectorTabsBar.innerHTML = tabs.map((t) => {
+      const isActive = t.id === activeTab;
+      return `<button type="button" class="sector-tab-btn${isActive ? ' active' : ''}" role="tab" aria-selected="${isActive}" data-sector-tab="${t.id}">
+        <span>${escapeHTML(t.label)}</span>
+        <span class="sector-tab-count">${counts[t.id]}</span>
+      </button>`;
+    }).join('');
+    els.sectorTabsBar.classList.remove('hidden');
   }
 
   function renderKPIs() {
@@ -1352,6 +1429,11 @@
     const oldSector = getSector(demand.sectorId);
     const newSector = getSector(newSectorId);
     demand.sectorId = newSectorId;
+    if (getSectorTabs(newSectorId).length) {
+      demand.tabId = getDemandTabId(demand);
+    } else {
+      delete demand.tabId;
+    }
     demand.logs = demand.logs || [];
     demand.logs.unshift({
       time: nowISO(),
@@ -1520,6 +1602,17 @@
     selectEl.value = state.team.includes(selectedMember) ? selectedMember : state.team[0];
   }
 
+  function populateTabSelect(groupEl, selectEl, sectorId, selectedTabId) {
+    const tabs = getSectorTabs(sectorId);
+    if (!tabs.length) {
+      groupEl.classList.add('hidden');
+      return;
+    }
+    setSelectOptions(selectEl, tabs.map((t) => ({ value: t.id, label: t.label })));
+    selectEl.value = tabs.some((t) => t.id === selectedTabId) ? selectedTabId : tabs[0].id;
+    groupEl.classList.remove('hidden');
+  }
+
   // Recria os chips apenas quando o setor/tipos mudam; ao digitar, só alterna a classe 'active'.
   function renderTypeChips(containerEl, inputEl, sectorId) {
     const sector = getSector(sectorId);
@@ -1574,6 +1667,9 @@
         els.newTemplatesGrid.querySelectorAll('.template-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         els.newType.value = tpl.type;
+        if (tpl.tabId && getSectorTabs(els.newSector.value).some((t) => t.id === tpl.tabId)) {
+          els.newTab.value = tpl.tabId;
+        }
         els.newStatus.value = tpl.status || 'triagem';
         els.newDescription.value = tpl.description || '';
         uiState.pendingChecklist = (tpl.checklist || []).map((text) => ({ text, done: false }));
@@ -1594,6 +1690,7 @@
 
     const defaultSectorId = state.activeSectorId === 'all' ? state.sectors[0].id : state.activeSectorId;
     populateSectorSelect(els.newSector, els.newSectorDot, defaultSectorId);
+    populateTabSelect(els.newTabGroup, els.newTab, defaultSectorId, getActiveSectorTab(defaultSectorId));
     populateStatusSelect(els.newStatus, initialStatus);
     populateAssigneeSelect(els.newAssignee, state.team[0]);
 
@@ -1615,9 +1712,13 @@
     const title = els.newTitle.value.trim();
     if (!client || !title) return;
 
+    const hasTabs = getSectorTabs(sectorId).length > 0;
+    const tabId = hasTabs ? (els.newTab.value || getActiveSectorTab(sectorId)) : '';
+
     const newDemand = {
       id: `DEM-${state.nextSeq++}`,
       sectorId,
+      ...(tabId ? { tabId } : {}),
       client,
       title,
       type,
@@ -1629,7 +1730,7 @@
       description: els.newDescription.value.trim(),
       checklist: uiState.pendingChecklist.length ? uiState.pendingChecklist : [],
       logs: [
-        { time: nowISO(), text: `Demanda criada no setor "${getSector(sectorId).name}".` }
+        { time: nowISO(), text: `Demanda criada no setor "${getSector(sectorId).name}"${tabId ? ` (Aba: ${getTabLabel(sectorId, tabId)})` : ''}.` }
       ],
       createdAt: nowISO()
     };
@@ -1652,6 +1753,7 @@
     uiState.editingDemandId = demandId;
     els.detailIdBadge.textContent = d.id;
     populateSectorSelect(els.editSector, els.editSectorDot, d.sectorId);
+    populateTabSelect(els.editTabGroup, els.editTab, d.sectorId, getDemandTabId(d));
     populateStatusSelect(els.editStatus, d.status);
     populateAssigneeSelect(els.editAssignee, d.assignee);
 
@@ -1716,11 +1818,19 @@
 
     const newSectorId = els.editSector.value;
     const newStatus = els.editStatus.value;
+    const newHasTabs = getSectorTabs(newSectorId).length > 0;
+    const oldTabId = getDemandTabId(d);
+    const newTabId = newHasTabs ? (els.editTab.value || getActiveSectorTab(newSectorId)) : '';
 
     if (d.sectorId !== newSectorId) {
       d.logs.unshift({
         time: nowISO(),
         text: `Setor alterado de "${getSector(d.sectorId).name}" para "${getSector(newSectorId).name}".`
+      });
+    } else if (newHasTabs && oldTabId !== newTabId) {
+      d.logs.unshift({
+        time: nowISO(),
+        text: `Aba alterada de "${getTabLabel(newSectorId, oldTabId)}" para "${getTabLabel(newSectorId, newTabId)}".`
       });
     }
     if (d.status !== newStatus) {
@@ -1731,6 +1841,11 @@
     }
 
     d.sectorId = newSectorId;
+    if (newHasTabs) {
+      d.tabId = newTabId;
+    } else {
+      delete d.tabId;
+    }
     d.type = els.editType.value.trim() || 'Geral';
     d.client = els.editClient.value.trim();
     d.channel = els.editChannel.value;
@@ -2121,10 +2236,23 @@
       });
     });
 
+    // Abas do Setor (Suporte Geral)
+    els.sectorTabsBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sector-tab]');
+      if (!btn) return;
+      const tabId = btn.dataset.sectorTab;
+      if (state.activeSectorTab === tabId) return;
+      state.activeSectorTab = tabId;
+      uiState.type = 'all';
+      persist();
+      renderAll();
+    });
+
     // Form Nova Demanda
     els.newSector.addEventListener('change', () => {
       const sec = getSector(els.newSector.value);
       els.newSectorDot.style.background = sec.color;
+      populateTabSelect(els.newTabGroup, els.newTab, sec.id, getActiveSectorTab(sec.id));
       renderTypeChips(els.newTypeChips, els.newType, sec.id);
       renderNewModalTemplates(sec.id);
     });
@@ -2139,6 +2267,7 @@
     els.editSector.addEventListener('change', () => {
       const sec = getSector(els.editSector.value);
       els.editSectorDot.style.background = sec.color;
+      populateTabSelect(els.editTabGroup, els.editTab, sec.id, els.editTab.value || getActiveSectorTab(sec.id));
       renderTypeChips(els.editTypeChips, els.editType, sec.id);
     });
     els.btnEditSectorFromDetail.addEventListener('click', () => openSectorModal(els.editSector.value));

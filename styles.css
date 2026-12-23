@@ -1832,6 +1832,7 @@ button {
     padding: 12px 16px;
     flex-wrap: wrap;
   }
+  .sector-tabs-bar,
   .kpi-strip,
   .filters-bar,
   .workspace-content {
@@ -1882,3 +1883,53 @@ button {
 /* ===== Arquivo ===== */
 .archive-toggle.active { color: var(--accent); background: var(--accent-soft); }
 .footer-left-actions { display: flex; gap: 8px; align-items: center; }
+
+/* ===== Abas do Setor (Suporte Geral) ===== */
+.sector-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+.sector-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-main);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.sector-tab-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.03);
+}
+.sector-tab-btn.active {
+  color: var(--text-primary);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.sector-tab-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+}
+.sector-tab-btn.active .sector-tab-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

@@ -168,6 +168,9 @@
         </div>
       </header>
 
+      <!-- Abas do Setor (Suporte Geral) -->
+      <nav class="sector-tabs-bar hidden" id="sectorTabsBar" role="tablist" aria-label="Abas do setor"></nav>
+
       <!-- KPIs "Foco do Dia" -->
       <section class="kpi-strip" aria-label="Indicadores Foco do Dia">
         <button type="button" class="kpi-card" data-kpi="active">
@@ -324,6 +327,11 @@
             </div>
           </div>
 
+          <div class="form-group hidden" id="newTabGroup">
+            <label for="newTab">Aba do Setor *</label>
+            <select id="newTab"></select>
+          </div>
+
           <div class="form-grid-2">
             <div class="form-group">
               <label for="newClient">Cliente / Solicitante *</label>
@@ -441,6 +449,11 @@
                 <input type="text" id="editType" required />
                 <div class="chips-row" id="editTypeChips"></div>
               </div>
+            </div>
+
+            <div class="form-group hidden" id="editTabGroup">
+              <label for="editTab">Aba do Setor *</label>
+              <select id="editTab"></select>
             </div>
 
             <div class="form-grid-2">

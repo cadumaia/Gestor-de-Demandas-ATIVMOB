@@ -546,6 +546,7 @@
     draggedDemandId: null,
     calMode: 'week', // 'week' | 'month'
     showArchived: false,
+    expandedSectors: new Set(SECTOR_TABS[state.activeSectorId] ? [state.activeSectorId] : []),
     columnSort: (() => { try { return JSON.parse(localStorage.getItem('kanbanColumnSort')) || {}; } catch (e) { return {}; } })(), // statusId -> 'due' | 'priority'
     calAnchor: new Date()
   };
@@ -574,7 +575,6 @@
     headerSectorTitle: $('headerSectorTitle'),
     headerSectorDesc: $('headerSectorDesc'),
     btnEditCurrentSector: $('btnEditCurrentSector'),
-    sectorTabsBar: $('sectorTabsBar'),
     btnViewKanban: $('btnViewKanban'),
     btnViewList: $('btnViewList'),
     btnToggleArchive: $('btnToggleArchive'),
@@ -877,7 +877,6 @@
     }
     renderSidebar();
     renderHeader();
-    renderSectorTabs();
     renderKPIs();
     renderFilterOptions();
     renderViewToggle();
@@ -898,13 +897,27 @@
 
     els.sectorList.innerHTML = '';
     state.sectors.forEach((sec) => {
+      const tabs = getSectorTabs(sec.id);
+      const hasTabs = tabs.length > 0;
+      const isExpanded = hasTabs && uiState.expandedSectors.has(sec.id);
+      const isSectorActive = state.activeSectorId === sec.id;
       const count = state.demands.filter((d) => !d.archived && d.sectorId === sec.id && d.status !== 'concluido').length;
+
+      const group = document.createElement('div');
+      group.className = 'sector-nav-group';
+
       const row = document.createElement('div');
       row.className = 'sector-nav-row';
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `sector-nav-item${state.activeSectorId === sec.id ? ' active' : ''}`;
+      const btnClasses = ['sector-nav-item'];
+      if (!hasTabs && isSectorActive) btnClasses.push('active');
+      if (hasTabs && isSectorActive) btnClasses.push('has-active-child');
+      if (isExpanded) btnClasses.push('expanded');
+      btn.className = btnClasses.join(' ');
+      if (hasTabs) btn.setAttribute('aria-expanded', String(isExpanded));
+
       btn.innerHTML = `
         <span class="sector-nav-left">
           <span class="sector-icon-wrap" style="background:${sec.color}22;color:${sec.color}">
@@ -914,9 +927,22 @@
         </span>
         <span class="sector-nav-right">
           <span class="sector-count">${count}</span>
+          ${hasTabs ? '<span class="sector-chevron" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>' : ''}
         </span>
       `;
       btn.addEventListener('click', () => {
+        if (hasTabs) {
+          if (els.appShell.classList.contains('sidebar-collapsed')) {
+            els.appShell.classList.remove('sidebar-collapsed');
+            uiState.expandedSectors.add(sec.id);
+          } else if (uiState.expandedSectors.has(sec.id)) {
+            uiState.expandedSectors.delete(sec.id);
+          } else {
+            uiState.expandedSectors.add(sec.id);
+          }
+          renderSidebar();
+          return;
+        }
         state.activeSectorId = sec.id;
         uiState.type = 'all';
         persist();
@@ -942,7 +968,47 @@
 
       row.appendChild(btn);
       row.appendChild(editBtn);
-      els.sectorList.appendChild(row);
+      group.appendChild(row);
+
+      if (hasTabs && isExpanded) {
+        const subWrap = document.createElement('div');
+        subWrap.className = 'sector-subtabs';
+        const activeTab = getActiveSectorTab(sec.id);
+
+        const tabCounts = {};
+        tabs.forEach((t) => { tabCounts[t.id] = 0; });
+        state.demands.forEach((d) => {
+          if (!d.archived && d.sectorId === sec.id && d.status !== 'concluido') {
+            const tid = getDemandTabId(d);
+            if (tabCounts[tid] !== undefined) tabCounts[tid]++;
+          }
+        });
+
+        tabs.forEach((t) => {
+          const isTabActive = isSectorActive && activeTab === t.id;
+          const subBtn = document.createElement('button');
+          subBtn.type = 'button';
+          subBtn.className = `sector-subtab-item${isTabActive ? ' active' : ''}`;
+          subBtn.innerHTML = `
+            <span>${escapeHTML(t.label)}</span>
+            <span class="sector-subtab-count">${tabCounts[t.id]}</span>
+          `;
+          subBtn.addEventListener('click', () => {
+            state.activeSectorId = sec.id;
+            state.activeSectorTab = t.id;
+            uiState.type = 'all';
+            uiState.expandedSectors.add(sec.id);
+            persist();
+            closeMobileSidebar();
+            renderAll();
+          });
+          subWrap.appendChild(subBtn);
+        });
+
+        group.appendChild(subWrap);
+      }
+
+      els.sectorList.appendChild(group);
     });
   }
 
@@ -954,38 +1020,13 @@
       els.btnEditCurrentSector.classList.add('hidden');
     } else {
       const sec = getSector(state.activeSectorId);
+      const activeTab = getActiveSectorTab(sec.id);
+      const tabLabel = activeTab ? getTabLabel(sec.id, activeTab) : '';
       els.headerSectorDot.style.background = sec.color;
-      els.headerSectorTitle.textContent = sec.name;
+      els.headerSectorTitle.textContent = tabLabel ? `${sec.name} · ${tabLabel}` : sec.name;
       els.headerSectorDesc.textContent = sec.description || 'Espaço dedicado às demandas deste setor.';
       els.btnEditCurrentSector.classList.remove('hidden');
     }
-  }
-
-  function renderSectorTabs() {
-    const tabs = state.activeSectorId === 'all' ? [] : getSectorTabs(state.activeSectorId);
-    if (!tabs.length) {
-      els.sectorTabsBar.classList.add('hidden');
-      return;
-    }
-
-    const activeTab = getActiveSectorTab(state.activeSectorId);
-    const counts = {};
-    tabs.forEach((t) => { counts[t.id] = 0; });
-    state.demands.forEach((d) => {
-      if (!d.archived && d.sectorId === state.activeSectorId && d.status !== 'concluido') {
-        const tid = getDemandTabId(d);
-        if (counts[tid] !== undefined) counts[tid]++;
-      }
-    });
-
-    els.sectorTabsBar.innerHTML = tabs.map((t) => {
-      const isActive = t.id === activeTab;
-      return `<button type="button" class="sector-tab-btn${isActive ? ' active' : ''}" role="tab" aria-selected="${isActive}" data-sector-tab="${t.id}">
-        <span>${escapeHTML(t.label)}</span>
-        <span class="sector-tab-count">${counts[t.id]}</span>
-      </button>`;
-    }).join('');
-    els.sectorTabsBar.classList.remove('hidden');
   }
 
   function renderKPIs() {
@@ -2234,18 +2275,6 @@
       overlay.addEventListener('click', (e) => {
         if (e.target === overlay) overlay.classList.add('hidden');
       });
-    });
-
-    // Abas do Setor (Suporte Geral)
-    els.sectorTabsBar.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-sector-tab]');
-      if (!btn) return;
-      const tabId = btn.dataset.sectorTab;
-      if (state.activeSectorTab === tabId) return;
-      state.activeSectorTab = tabId;
-      uiState.type = 'all';
-      persist();
-      renderAll();
     });
 
     // Form Nova Demanda

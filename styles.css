@@ -128,6 +128,8 @@ button {
 .app-shell.sidebar-collapsed .btn-text-xs,
 .app-shell.sidebar-collapsed .sector-nav-name,
 .app-shell.sidebar-collapsed .sector-count,
+.app-shell.sidebar-collapsed .sector-chevron,
+.app-shell.sidebar-collapsed .sector-subtabs,
 .app-shell.sidebar-collapsed .sector-edit-btn,
 .app-shell.sidebar-collapsed .sidebar-action-btn span,
 .app-shell.sidebar-collapsed .sidebar-mini-btn span {
@@ -1832,7 +1834,6 @@ button {
     padding: 12px 16px;
     flex-wrap: wrap;
   }
-  .sector-tabs-bar,
   .kpi-strip,
   .filters-bar,
   .workspace-content {
@@ -1884,52 +1885,74 @@ button {
 .archive-toggle.active { color: var(--accent); background: var(--accent-soft); }
 .footer-left-actions { display: flex; gap: 8px; align-items: center; }
 
-/* ===== Abas do Setor (Suporte Geral) ===== */
-.sector-tabs-bar {
+/* ===== Sub-abas expansíveis na Sidebar (Suporte Geral) ===== */
+.sector-nav-group {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 24px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-app);
-  flex-shrink: 0;
-  overflow-x: auto;
+  flex-direction: column;
+  gap: 2px;
 }
-.sector-tab-btn {
-  position: relative;
+.sector-chevron {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: transform 0.16s ease, color 0.15s ease;
+}
+.sector-nav-item.expanded .sector-chevron {
+  transform: rotate(90deg);
+  color: var(--text-secondary);
+}
+.sector-nav-item.has-active-child {
+  color: var(--text-primary);
+}
+.sector-subtabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 20px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-subtle);
+}
+.sector-subtab-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 7px 10px;
   background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-family: var(--font-main);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
-  white-space: nowrap;
+  text-align: left;
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.sector-tab-btn:hover {
+.sector-subtab-item:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.03);
 }
-.sector-tab-btn.active {
+.sector-subtab-item.active {
+  background: var(--bg-surface-2);
+  border-color: rgba(59, 130, 246, 0.45);
   color: var(--text-primary);
   font-weight: 600;
-  border-bottom-color: var(--accent);
 }
-.sector-tab-count {
+.sector-subtab-count {
   font-size: 11px;
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--bg-surface-2);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
 }
-.sector-tab-btn.active .sector-tab-count {
+.sector-subtab-item.active .sector-subtab-count {
   background: var(--accent-soft);
+  border-color: rgba(59, 130, 246, 0.35);
   color: var(--accent);
 }

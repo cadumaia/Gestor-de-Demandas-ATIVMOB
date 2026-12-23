@@ -1,5 +1,5 @@
 /* =========================================================
-   Gestor de Demandas de Suporte — Aplicação Principal
+   ATIVMOB - Gestor de Demandas de Suporte — Aplicação Principal
    Arquitetura preparada para migração futura para Backend
    ========================================================= */
 

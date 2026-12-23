@@ -176,16 +176,19 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  // Formatter reutilizado: toLocaleString(options) cria um Intl.DateTimeFormat novo a cada chamada (caro).
+  const DATE_TIME_BR_FMT = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+
   function formatDateTimeBR(value) {
     if (!value) return 'Sem prazo';
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+    return DATE_TIME_BR_FMT.format(d);
   }
 
   function getDueState(dueDate, status) {
@@ -685,8 +688,39 @@
   // ---------------------------------------------------------
   // Utilitários de Estado
   // ---------------------------------------------------------
+  // Gravação no localStorage com debounce (JSON.stringify do estado inteiro é síncrono e caro).
+  let persistTimer = null;
   function persist() {
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(flushPersist, 200);
+  }
+
+  function flushPersist() {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
     StorageService.save(state);
+  }
+
+  window.addEventListener('pagehide', flushPersist);
+  window.addEventListener('beforeunload', flushPersist);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPersist();
+  });
+
+  // Re-render do quadro adiado/agrupado: usado quando o quadro está atrás de um modal.
+  let renderTimer = null;
+  function scheduleRenderAll(delay = 150) {
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = setTimeout(() => {
+      renderTimer = null;
+      renderAll();
+    }, delay);
+  }
+
+  function getEditingDemand() {
+    return state.demands.find((item) => item.id === uiState.editingDemandId);
   }
 
   function getSector(id) {
@@ -788,6 +822,10 @@
   // Renderização Geral
   // ---------------------------------------------------------
   function renderAll() {
+    if (renderTimer) {
+      clearTimeout(renderTimer);
+      renderTimer = null;
+    }
     renderSidebar();
     renderHeader();
     renderKPIs();
@@ -1326,10 +1364,12 @@
 
   function setStatusColor(statusId, hexColor) {
     const clean = normalizeHex(hexColor) || getStatusDef(statusId).defaultColor;
+    if (state.statusColors[statusId] === clean) return;
     state.statusColors[statusId] = clean;
     persist();
-    renderAll();
+    // O color picker dispara 'input' dezenas de vezes por segundo: atualiza o widget já e o quadro de forma agrupada.
     syncAllStatusColorWidgets();
+    scheduleRenderAll(80);
   }
 
   function resetStatusColor(statusId) {
@@ -1363,15 +1403,21 @@
     if (hexEl) hexEl.textContent = color.toUpperCase();
 
     if (swatchesEl) {
-      swatchesEl.innerHTML = '';
-      COLOR_PALETTE.forEach((swatchColor) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `color-swatch${swatchColor.toUpperCase() === color.toUpperCase() ? ' selected' : ''}`;
-        btn.style.background = swatchColor;
-        btn.title = swatchColor;
-        btn.addEventListener('click', () => setStatusColor(statusId, swatchColor));
-        swatchesEl.appendChild(btn);
+      // Cria os swatches uma única vez; depois só alterna a classe 'selected'.
+      swatchesEl.dataset.statusId = statusId;
+      if (!swatchesEl.dataset.built) {
+        swatchesEl.innerHTML = COLOR_PALETTE
+          .map((c) => `<button type="button" class="color-swatch" style="background:${c}" title="${c}" data-color="${c}"></button>`)
+          .join('');
+        swatchesEl.addEventListener('click', (e) => {
+          const btn = e.target.closest('.color-swatch');
+          if (btn) setStatusColor(swatchesEl.dataset.statusId, btn.dataset.color);
+        });
+        swatchesEl.dataset.built = '1';
+      }
+      const upper = color.toUpperCase();
+      swatchesEl.querySelectorAll('.color-swatch').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.color.toUpperCase() === upper);
       });
     }
   }
@@ -1447,54 +1493,60 @@
   // ---------------------------------------------------------
   // Helpers de Selectores nos Modais
   // ---------------------------------------------------------
+  // Só recria as <option> quando a lista realmente mudou.
+  function setSelectOptions(selectEl, options) {
+    const key = options.map((o) => `${o.value}\u0002${o.label}`).join('\u0001');
+    if (selectEl.dataset.optKey === key) return;
+    selectEl.innerHTML = options
+      .map((o) => `<option value="${escapeHTML(o.value)}">${escapeHTML(o.label)}</option>`)
+      .join('');
+    selectEl.dataset.optKey = key;
+  }
+
   function populateSectorSelect(selectEl, dotEl, selectedId) {
-    selectEl.innerHTML = '';
-    state.sectors.forEach((s) => {
-      const opt = document.createElement('option');
-      opt.value = s.id;
-      opt.textContent = s.name;
-      selectEl.appendChild(opt);
-    });
+    setSelectOptions(selectEl, state.sectors.map((s) => ({ value: s.id, label: s.name })));
     const chosen = state.sectors.some((s) => s.id === selectedId) ? selectedId : state.sectors[0].id;
     selectEl.value = chosen;
     if (dotEl) dotEl.style.background = getSector(chosen).color;
   }
 
   function populateStatusSelect(selectEl, selectedStatus) {
-    selectEl.innerHTML = '';
-    STATUS_DEFS.forEach((st) => {
-      const opt = document.createElement('option');
-      opt.value = st.id;
-      opt.textContent = st.label;
-      selectEl.appendChild(opt);
-    });
+    setSelectOptions(selectEl, STATUS_DEFS.map((st) => ({ value: st.id, label: st.label })));
     selectEl.value = selectedStatus || 'triagem';
   }
 
   function populateAssigneeSelect(selectEl, selectedMember) {
-    selectEl.innerHTML = '';
-    state.team.forEach((m) => {
-      const opt = document.createElement('option');
-      opt.value = m;
-      opt.textContent = m;
-      selectEl.appendChild(opt);
-    });
+    setSelectOptions(selectEl, state.team.map((m) => ({ value: m, label: m })));
     selectEl.value = state.team.includes(selectedMember) ? selectedMember : state.team[0];
   }
 
+  // Recria os chips apenas quando o setor/tipos mudam; ao digitar, só alterna a classe 'active'.
   function renderTypeChips(containerEl, inputEl, sectorId) {
     const sector = getSector(sectorId);
-    containerEl.innerHTML = '';
-    (sector.types || []).forEach((t) => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = `chip-btn${inputEl.value.trim().toLowerCase() === t.toLowerCase() ? ' active' : ''}`;
-      chip.textContent = t;
-      chip.addEventListener('click', () => {
-        inputEl.value = t;
-        renderTypeChips(containerEl, inputEl, sectorId);
-      });
-      containerEl.appendChild(chip);
+    const types = sector.types || [];
+    const key = `${sector.id}|${types.join('\u0001')}`;
+    if (containerEl.dataset.key !== key) {
+      containerEl.innerHTML = types
+        .map((t) => `<button type="button" class="chip-btn" data-type="${escapeHTML(t)}">${escapeHTML(t)}</button>`)
+        .join('');
+      containerEl.dataset.key = key;
+      if (!containerEl.dataset.bound) {
+        containerEl.addEventListener('click', (e) => {
+          const chip = e.target.closest('.chip-btn');
+          if (!chip) return;
+          inputEl.value = chip.dataset.type;
+          syncTypeChipsActive(containerEl, inputEl);
+        });
+        containerEl.dataset.bound = '1';
+      }
+    }
+    syncTypeChipsActive(containerEl, inputEl);
+  }
+
+  function syncTypeChipsActive(containerEl, inputEl) {
+    const current = inputEl.value.trim().toLowerCase();
+    containerEl.querySelectorAll('.chip-btn').forEach((chip) => {
+      chip.classList.toggle('active', chip.dataset.type.toLowerCase() === current);
     });
   }
 
@@ -1622,57 +1674,39 @@
     syncAllStatusColorWidgets();
   }
 
-  function renderDetailChecklist(demand) {
+  function updateChecklistProgress(demand) {
     const items = demand.checklist || [];
     const done = items.filter((i) => i.done).length;
     const pct = items.length ? Math.round((done / items.length) * 100) : 0;
-
     els.checklistProgressText.textContent = `${done}/${items.length}`;
     els.checklistProgressBar.style.width = `${pct}%`;
+  }
 
-    els.detailChecklist.innerHTML = '';
-    items.forEach((item, idx) => {
-      const li = document.createElement('li');
-      li.className = `checklist-item${item.done ? ' done' : ''}`;
-      li.innerHTML = `
+  // Renderização em uma única escrita no DOM; eventos tratados por delegação (ver bindEvents).
+  function renderDetailChecklist(demand) {
+    const items = demand.checklist || [];
+    updateChecklistProgress(demand);
+    els.detailChecklist.innerHTML = items.map((item, idx) => `
+      <li class="checklist-item${item.done ? ' done' : ''}" data-idx="${idx}">
         <label>
           <input type="checkbox" ${item.done ? 'checked' : ''} />
           <span>${escapeHTML(item.text)}</span>
         </label>
-        <button type="button" class="icon-btn-xs" aria-label="Remover item">&times;</button>
-      `;
-      li.querySelector('input').addEventListener('change', (e) => {
-        item.done = e.target.checked;
-        persist();
-        renderDetailChecklist(demand);
-        renderAll();
-      });
-      li.querySelector('button').addEventListener('click', () => {
-        demand.checklist.splice(idx, 1);
-        persist();
-        renderDetailChecklist(demand);
-        renderAll();
-      });
-      els.detailChecklist.appendChild(li);
-    });
+        <button type="button" class="icon-btn-xs" data-remove-check aria-label="Remover item">&times;</button>
+      </li>`).join('');
   }
 
   function renderDetailLogs(demand) {
-    els.detailLogs.innerHTML = '';
     const logs = demand.logs || [];
     if (!logs.length) {
       els.detailLogs.innerHTML = '<li class="muted-xs">Sem registros ainda.</li>';
       return;
     }
-    logs.forEach((entry) => {
-      const li = document.createElement('li');
-      li.className = 'log-entry';
-      li.innerHTML = `
+    els.detailLogs.innerHTML = logs.map((entry) => `
+      <li class="log-entry">
         <div class="log-entry-time">${formatDateTimeBR(entry.time)}</div>
         <div>${escapeHTML(entry.text)}</div>
-      `;
-      els.detailLogs.appendChild(li);
-    });
+      </li>`).join('');
   }
 
   function handleSaveDemand(e) {
@@ -2123,7 +2157,32 @@
       els.newChecklistInput.value = '';
       persist();
       renderDetailChecklist(d);
-      renderAll();
+      scheduleRenderAll();
+    });
+
+    // Checklist: delegação de eventos (sem listeners por item) e quadro atualizado de forma adiada.
+    els.detailChecklist.addEventListener('change', (e) => {
+      const input = e.target.closest('input[type="checkbox"]');
+      const li = input && input.closest('.checklist-item');
+      const d = getEditingDemand();
+      if (!li || !d || !d.checklist) return;
+      const item = d.checklist[Number(li.dataset.idx)];
+      if (!item) return;
+      item.done = input.checked;
+      li.classList.toggle('done', item.done);
+      updateChecklistProgress(d);
+      persist();
+      scheduleRenderAll();
+    });
+    els.detailChecklist.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-check]');
+      const li = btn && btn.closest('.checklist-item');
+      const d = getEditingDemand();
+      if (!li || !d || !d.checklist) return;
+      d.checklist.splice(Number(li.dataset.idx), 1);
+      persist();
+      renderDetailChecklist(d);
+      scheduleRenderAll();
     });
 
     els.btnAddLogItem.addEventListener('click', () => {

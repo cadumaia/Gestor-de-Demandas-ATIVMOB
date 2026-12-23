@@ -38,9 +38,10 @@
 
   const SECTOR_TABS = {
     suporte_geral: [
-      { id: 'rotinas',      label: 'Rotinas',      mode: 'demands' },
-      { id: 'documentacao', label: 'Documentação', mode: 'docs' },
-      { id: 'treinamentos', label: 'Treinamentos', mode: 'demands' }
+      { id: 'rotinas',         label: 'Rotinas',          mode: 'demands' },
+      { id: 'documentacao',    label: 'Documentação',     mode: 'docs' },
+      { id: 'treinamentos',    label: 'Treinamentos',     mode: 'demands' },
+      { id: 'demandasricarte', label: 'Demandas Ricarte', mode: 'demands' }
     ]
   };
 
@@ -66,7 +67,7 @@
       description: 'Atendimentos técnicos da plataforma, rotinas, documentação e treinamentos.',
       color: '#3B82F6',
       icon: 'headset',
-      types: ['Técnico', 'Treinamento', 'Documentação', 'Dúvida', 'Orientação'],
+      types: ['Técnico', 'Treinamento', 'Demandas Ricarte', 'Dúvida', 'Orientação'],
       templates: [
         {
           label: 'Suporte Técnico',
@@ -77,113 +78,20 @@
           checklist: ['Reproduzir o erro na plataforma', 'Identificar causa (operação, cadastro ou bug)', 'Aplicar correção ou escalar', 'Confirmar funcionamento com o cliente']
         },
         {
-          label: 'Documentação',
-          type: 'Documentação',
-          tabId: 'documentacao',
-          status: 'triagem',
-          description: 'Tema / Processo:\nPúblico-alvo (interno / cliente):\nLink ou local de publicação:\nPontos principais:',
-          checklist: ['Levantar fluxo e prints atualizados', 'Redigir passo a passo', 'Revisar com a equipe', 'Publicar na base de conhecimento']
-        },
-        {
           label: 'Treinamento',
           type: 'Treinamento',
           tabId: 'treinamentos',
           status: 'agendado',
           description: 'Participantes e perfis:\nEscopo / Módulos a abordar:\nLink da reunião:\nObservações pós-sessão:',
           checklist: ['Confirmar data, hora e participantes', 'Enviar convite e link', 'Testar ambiente e acessos', 'Realizar treinamento', 'Enviar material/gravação']
-        }
-      ]
-    },
-    {
-      id: 'farmacia',
-      name: 'Farmácia',
-      description: 'Demandas específicas de clientes do segmento farmacêutico, entregas e integrações.',
-      color: '#10B981',
-      icon: 'pill',
-      types: ['Integração', 'Entrega / Rota', 'Cadastro', 'Treinamento'],
-      templates: [
+        },
         {
-          label: 'Erro de Integração',
-          type: 'Integração',
+          label: 'Demandas Ricarte',
+          type: 'Demandas Ricarte',
+          tabId: 'demandasricarte',
           status: 'triagem',
-          description: 'Unidade / Filial:\nERP / Sistema integrado:\nPedido / Lote afetado:\nErro exibido:',
-          checklist: ['Conferir log de integração', 'Validar payload/chave do pedido', 'Reprocessar envio', 'Confirmar recebimento na filial']
-        },
-        {
-          label: 'Ajuste de Rota / Entrega',
-          type: 'Entrega / Rota',
-          status: 'atendimento',
-          description: 'Filial solicitante:\nNúmero dos pedidos:\nOcorrência na rota:',
-          checklist: ['Verificar área de mapa / endereço', 'Ajustar atribuição ou status', 'Notificar responsável da unidade']
-        },
-        {
-          label: 'Treinamento Farmácia',
-          type: 'Treinamento',
-          status: 'agendado',
-          description: 'Unidades participantes:\nFluxo (expedição / motoboy / painel):\nLink da reunião:',
-          checklist: ['Confirmar participantes da loja', 'Validar login de teste', 'Conduzir treinamento prático', 'Enviar guia rápido']
-        }
-      ]
-    },
-    {
-      id: 'administrativo',
-      name: 'Administrativo',
-      description: 'Liberação de acessos, permissões, cadastros de clientes e rotinas administrativas.',
-      color: '#8B5CF6',
-      icon: 'briefcase',
-      types: ['Administrativo', 'Acesso', 'Cadastro', 'Financeiro'],
-      templates: [
-        {
-          label: 'Liberação de Acesso',
-          type: 'Acesso',
-          status: 'triagem',
-          description: 'Solicitante autorizado:\nUsuário(s) e e-mail:\nPerfil / Permissões:',
-          checklist: ['Confirmar autorização do gestor', 'Criar ou ajustar usuário', 'Testar permissões', 'Enviar credenciais']
-        },
-        {
-          label: 'Alteração Cadastral',
-          type: 'Cadastro',
-          status: 'atendimento',
-          description: 'Empresa / CNPJ:\nCampos a atualizar:\nDocumentos conferidos:',
-          checklist: ['Validar dados recebidos', 'Atualizar registro na plataforma', 'Confirmar alteração ao solicitante']
-        },
-        {
-          label: 'Demanda Financeira',
-          type: 'Financeiro',
-          status: 'aguardando_interno',
-          description: 'Cliente:\nReferência / Fatura:\nResumo da solicitação:',
-          checklist: ['Levantar histórico', 'Alinhar com setor financeiro', 'Retornar posição ao cliente']
-        }
-      ]
-    },
-    {
-      id: 'programacao',
-      name: 'Programação',
-      description: 'Bugs escalados, scripts de dados, melhorias técnicas e acompanhamentos de deploy.',
-      color: '#F59E0B',
-      icon: 'code',
-      types: ['Bug', 'Melhoria', 'Banco de Dados', 'Deploy'],
-      templates: [
-        {
-          label: 'Correção de Bug',
-          type: 'Bug',
-          status: 'triagem',
-          description: 'Ambiente / Versão:\nPassos para reproduzir:\nComportamento esperado x atual:\nLogs / Evidências:',
-          checklist: ['Reproduzir em homologação', 'Identificar causa raiz', 'Implementar e testar correção', 'Validar em produção']
-        },
-        {
-          label: 'Ajuste Banco / SQL',
-          type: 'Banco de Dados',
-          status: 'atendimento',
-          description: 'Schema / Tabela:\nPeríodo / Filtros:\nObjetivo da consulta ou ajuste:',
-          checklist: ['Validar query em SELECT antes de alterar', 'Executar em transação segura', 'Conferir contagem de registros', 'Registrar evidência']
-        },
-        {
-          label: 'Nova Melhoria',
-          type: 'Melhoria',
-          status: 'triagem',
-          description: 'Solicitante / Contexto:\nObjetivo da funcionalidade:\nCritérios de aceite:',
-          checklist: ['Detalhar requisitos', 'Estimar impacto técnico', 'Desenvolver e homologar', 'Comunicar entrega']
+          description: 'Solicitante / Contexto:\nDescrição da demanda:\nPrioridade / Prazo combinado:\nObservações:',
+          checklist: ['Alinhar escopo da demanda', 'Executar ação necessária', 'Validar entrega com Ricarte']
         }
       ]
     }
@@ -316,155 +224,6 @@
           { time: nowISO(), text: 'Aguardando retorno do cliente com período exato do relatório.' }
         ],
         createdAt: nowISO()
-      },
-      {
-        id: 'DEM-104',
-        sectorId: 'farmacia',
-        client: 'Farmácia Vida Plena',
-        title: 'Integração de pedidos travada na fila da Filial 03',
-        type: 'Integração',
-        channel: 'WhatsApp',
-        status: 'triagem',
-        priority: 'Urgente',
-        assignee: 'Você',
-        dueDate: offsetHoursLocalInput(2),
-        description: 'Pedidos faturados no ERP nos últimos 30 minutos não apareceram no painel de despacho.',
-        checklist: [
-          { text: 'Checar fila de notificações', done: false },
-          { text: 'Validar token da filial', done: false }
-        ],
-        logs: [
-          { time: nowISO(), text: 'Chamado urgente aberto pela gerência da Filial 03.' }
-        ],
-        createdAt: nowISO()
-      },
-      {
-        id: 'DEM-105',
-        sectorId: 'farmacia',
-        client: 'Drogaria Central',
-        title: 'Treinamento de novos operadores de despacho',
-        type: 'Treinamento',
-        channel: 'WhatsApp',
-        status: 'agendado',
-        priority: 'Normal',
-        assignee: 'Você',
-        dueDate: offsetHoursLocalInput(30),
-        description: 'Capacitação rápida de 40 minutos para 2 novos operadores no turno da tarde.',
-        checklist: [
-          { text: 'Validar logins criados', done: true },
-          { text: 'Realizar sessão prática', done: false }
-        ],
-        logs: [
-          { time: nowISO(), text: 'Horário confirmado com a supervisora da loja.' }
-        ],
-        createdAt: nowISO()
-      },
-      {
-        id: 'DEM-106',
-        sectorId: 'farmacia',
-        client: 'Rede Saúde Total',
-        title: 'Normalização de endereços de entregas recorrentes',
-        type: 'Entrega / Rota',
-        channel: 'E-mail',
-        status: 'concluido',
-        priority: 'Baixa',
-        assignee: 'Você',
-        dueDate: offsetHoursLocalInput(-12),
-        description: 'Padronizados CEPs e bairros da planilha de clientes mensais.',
-        checklist: [
-          { text: 'Revisar CEPs inválidos', done: true },
-          { text: 'Reimportar base atualizada', done: true }
-        ],
-        logs: [
-          { time: nowISO(), text: 'Base validada e entregue ao cliente.' }
-        ],
-        createdAt: nowISO()
-      },
-      {
-        id: 'DEM-107',
-        sectorId: 'administrativo',
-        client: 'Express Ceará',
-        title: 'Criação de 5 usuários com perfil de supervisor',
-        type: 'Acesso',
-        channel: 'E-mail',
-        status: 'atendimento',
-        priority: 'Normal',
-        assignee: 'Você',
-        dueDate: offsetHoursLocalInput(6),
-        description: 'Lista de e-mails aprovada pela diretoria para acesso ao painel gerencial.',
-        checklist: [
-          { text: 'Conferir autorização', done: true },
-          { text: 'Cadastrar 5 usuários', done: false },
-          { text: 'Enviar instruções de primeiro acesso', done: false }
-        ],
-        logs: [
-          { time: nowISO(), text: 'Autorização conferida; iniciando criação dos acessos.' }
-        ],
-        createdAt: nowISO()
-      },
-      {
-        id: 'DEM-108',
-        sectorId: 'administrativo',
-        client: 'Mercado Bom Preço',
-        title: 'Atualização de razão social e CNPJ de faturamento',
-        type: 'Cadastro',
-        channel: 'E-mail',
-        status: 'aguardando_interno',
-        priority: 'Baixa',
-        assignee: 'Você',
-        dueDate: offsetHoursLocalInput(48),
-        description: 'Cartão CNPJ recebido; enviado ao financeiro para validação de contrato.',
-        checklist: [
-          { text: 'Receber cartão CNPJ', done: true },
-          { text: 'Aguardar validação financeira', done: false }
-        ],
-        logs: [
-          { time: nowISO(), text: 'Encaminhado ao setor financeiro para confirmação.' }
-        ],
-        createdAt: nowISO()
-      },
-      {
-        id: 'DEM-109',
-        sectorId: 'programacao',
-        client: 'Interno / Plataforma',
-        title: 'Reprocessar fila notifications_out com status pendente',
-        type: 'Banco de Dados',
-        channel: 'Interno',
-        status: 'atendimento',
-        priority: 'Urgente',
-        assignee: 'Você',
-        dueDate: offsetHoursLocalInput(3),
-        description: 'Verificar registros com falha de envio desde 16:30 e reprocessar via transação segura.',
-        checklist: [
-          { text: 'Executar SELECT de conferência', done: true },
-          { text: 'Rodar UPDATE dentro de transação', done: false },
-          { text: 'Confirmar escoamento da fila', done: false }
-        ],
-        logs: [
-          { time: nowISO(), text: 'Identificados registros pendentes no intervalo da tarde.' }
-        ],
-        createdAt: nowISO()
-      },
-      {
-        id: 'DEM-110',
-        sectorId: 'programacao',
-        client: 'Interno / Portal Web',
-        title: 'Melhoria de filtro por cliente na tela de pedidos',
-        type: 'Melhoria',
-        channel: 'Interno',
-        status: 'triagem',
-        priority: 'Normal',
-        assignee: 'Você',
-        dueDate: offsetHoursLocalInput(72),
-        description: 'Permitir busca parcial sem diferenciar acentos ou maiúsculas/minúsculas.',
-        checklist: [
-          { text: 'Mapear endpoint atual', done: false },
-          { text: 'Ajustar componente de busca', done: false }
-        ],
-        logs: [
-          { time: nowISO(), text: 'Melhoria registrada para o próximo ciclo.' }
-        ],
-        createdAt: nowISO()
       }
     ];
 
@@ -521,11 +280,17 @@
     function normalizeState(s) {
       const seed = generateSeedData();
       const statusColors = { ...seed.statusColors, ...(s.statusColors || {}) };
-      const sectors = (s.sectors && s.sectors.length) ? s.sectors : seed.sectors;
+      const removedSectorIds = new Set(['farmacia', 'administrativo', 'programacao']);
+      const removedSeedDemands = new Set(['DEM-104', 'DEM-105', 'DEM-106', 'DEM-107', 'DEM-108', 'DEM-109', 'DEM-110']);
+      const filteredSectors = (s.sectors || []).filter((sec) => !removedSectorIds.has(sec.id));
+      const sectors = filteredSectors.length ? filteredSectors : seed.sectors;
       const team = (s.team && s.team.length) ? s.team : ['Você'];
       const activeSectorId = (s.activeSectorId === 'all' || sectors.some((sec) => sec.id === s.activeSectorId))
         ? s.activeSectorId
         : sectors[0].id;
+      const demands = (Array.isArray(s.demands) ? s.demands : [])
+        .filter((d) => !(removedSectorIds.has(d.sectorId) && removedSeedDemands.has(d.id)))
+        .map((d) => (removedSectorIds.has(d.sectorId) ? { ...d, sectorId: sectors[0].id } : d));
       return {
         version: 2,
         activeSectorId,
@@ -534,10 +299,10 @@
         sectors,
         statusColors,
         team,
-        demands: Array.isArray(s.demands) ? s.demands : [],
+        demands,
         docGroups: Array.isArray(s.docGroups) ? s.docGroups : DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
         docItems: Array.isArray(s.docItems) ? s.docItems : [],
-        nextSeq: Number(s.nextSeq) || (s.demands ? s.demands.length + 101 : 111)
+        nextSeq: Number(s.nextSeq) || (demands.length + 101)
       };
     }
 
@@ -904,6 +669,7 @@
     if (demand.tabId && tabs.some((t) => t.id === demand.tabId)) return demand.tabId;
     const typeLower = (demand.type || '').toLowerCase();
     if (typeLower.includes('treinamento')) return 'treinamentos';
+    if (typeLower.includes('ricarte')) return 'demandasricarte';
     return tabs[0].id;
   }
 

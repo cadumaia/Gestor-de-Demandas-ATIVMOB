@@ -156,7 +156,8 @@
     const statusColors = {};
     STATUS_DEFS.forEach((s) => { statusColors[s.id] = s.defaultColor; });
 
-    const demands = [
+    const demands = [];
+    const _unusedSeedDemands = [
       {
         id: 'DEM-101',
         sectorId: 'suporte_geral',
@@ -234,6 +235,7 @@
       activeView: 'kanban',
       sectors: JSON.parse(JSON.stringify(DEFAULT_SECTORS)),
       statusColors,
+      removedStatuses: [],
       team: ['Você'],
       demands,
       docGroups: DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
@@ -281,7 +283,7 @@
       const seed = generateSeedData();
       const statusColors = { ...seed.statusColors, ...(s.statusColors || {}) };
       const removedSectorIds = new Set(['farmacia', 'administrativo', 'programacao']);
-      const removedSeedDemands = new Set(['DEM-104', 'DEM-105', 'DEM-106', 'DEM-107', 'DEM-108', 'DEM-109', 'DEM-110']);
+      const removedSeedDemands = new Set(['DEM-101', 'DEM-102', 'DEM-103', 'DEM-104', 'DEM-105', 'DEM-106', 'DEM-107', 'DEM-108', 'DEM-109', 'DEM-110']);
       const filteredSectors = (s.sectors || []).filter((sec) => !removedSectorIds.has(sec.id));
       const sectors = filteredSectors.length ? filteredSectors : seed.sectors;
       const team = (s.team && s.team.length) ? s.team : ['Você'];
@@ -289,7 +291,7 @@
         ? s.activeSectorId
         : sectors[0].id;
       const demands = (Array.isArray(s.demands) ? s.demands : [])
-        .filter((d) => !(removedSectorIds.has(d.sectorId) && removedSeedDemands.has(d.id)))
+        .filter((d) => !removedSeedDemands.has(d.id))
         .map((d) => (removedSectorIds.has(d.sectorId) ? { ...d, sectorId: sectors[0].id } : d));
       return {
         version: 2,
@@ -298,6 +300,7 @@
         activeView: ['list', 'calendar'].includes(s.activeView) ? s.activeView : 'kanban',
         sectors,
         statusColors,
+        removedStatuses: (Array.isArray(s.removedStatuses) ? s.removedStatuses : []).filter((id) => STATUS_DEFS.some((st) => st.id === id)),
         team,
         demands,
         docGroups: Array.isArray(s.docGroups) ? s.docGroups : DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
@@ -680,6 +683,35 @@
 
   function getStatusDef(id) {
     return STATUS_DEFS.find((s) => s.id === id) || STATUS_DEFS[0];
+  }
+
+  function getActiveStatuses() {
+    const removed = state.removedStatuses || [];
+    return STATUS_DEFS.filter((s) => !removed.includes(s.id));
+  }
+
+  function removeStatusColumn(statusId) {
+    const active = getActiveStatuses();
+    if (active.length <= 1) { showToast('Mantenha ao menos uma coluna.'); return; }
+    const def = getStatusDef(statusId);
+    const target = active.find((s) => s.id !== statusId);
+    const affected = state.demands.filter((d) => d.status === statusId);
+    const msg = affected.length
+      ? `Remover a coluna "${def.label}"? As ${affected.length} demanda(s) dela serão movidas para "${target.label}".`
+      : `Remover a coluna "${def.label}"?`;
+    if (!window.confirm(msg)) return;
+    affected.forEach((d) => { d.status = target.id; });
+    state.removedStatuses = [...(state.removedStatuses || []), statusId];
+    persist();
+    renderAll();
+    showToast(`Coluna "${def.label}" removida`);
+  }
+
+  function restoreStatusColumns() {
+    state.removedStatuses = [];
+    persist();
+    renderAll();
+    showToast('Colunas restauradas');
   }
 
   function getStatusColor(id) {
@@ -1162,7 +1194,7 @@
     const filtered = getFilteredDemands();
     els.kanbanBoard.innerHTML = '';
 
-    STATUS_DEFS.forEach((statusDef) => {
+    getActiveStatuses().forEach((statusDef) => {
       const color = getStatusColor(statusDef.id);
       const colDemands = sortDemands(filtered.filter((d) => d.status === statusDef.id), uiState.columnSort[statusDef.id]);
       const sortMode = uiState.columnSort[statusDef.id] || '';
@@ -1183,6 +1215,7 @@
           <div class="kanban-col-actions">
             ${statusDef.id === 'concluido' && !uiState.showArchived ? '<button type="button" class="col-sort-btn" data-archive-completed title="Arquivar concluídas antigas (sem apagar)">🗄 Arquivar</button>' : ''}
             <button type="button" class="col-sort-btn${sortMode ? ' active' : ''}" data-sort-col="${statusDef.id}" title="Ordenar: ${sortLabel ? 'por ' + sortLabel.toLowerCase() + ' (clique para alternar)' : 'manual (clique para ordenar por prazo)'}">⇅${sortLabel ? ' ' + sortLabel : ''}</button>
+            <button type="button" class="icon-btn-xs" data-remove-col="${statusDef.id}" title="Remover coluna ${escapeHTML(statusDef.label)}" aria-label="Remover coluna ${escapeHTML(statusDef.label)}">&times;</button>
             <button type="button" class="icon-btn-xs" data-quick-add="${statusDef.id}" title="Nova demanda em ${escapeHTML(statusDef.label)}">+</button>
           </div>
         </div>
@@ -1205,6 +1238,8 @@
         localStorage.setItem('kanbanColumnSort', JSON.stringify(uiState.columnSort));
         renderKanban();
       });
+
+      col.querySelector('[data-remove-col]').addEventListener('click', () => removeStatusColumn(statusDef.id));
 
       // Botão + rápido na coluna
       col.querySelector('[data-quick-add]').addEventListener('click', () => {
@@ -1244,6 +1279,16 @@
 
       els.kanbanBoard.appendChild(col);
     });
+
+    if ((state.removedStatuses || []).length) {
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.className = 'btn-ghost-xs';
+      restore.style.cssText = 'align-self:flex-start;flex:0 0 auto;margin:8px;white-space:nowrap';
+      restore.textContent = `Restaurar colunas removidas (${state.removedStatuses.length})`;
+      restore.addEventListener('click', restoreStatusColumns);
+      els.kanbanBoard.appendChild(restore);
+    }
   }
 
   function createDemandCard(d, statusColor) {
@@ -1321,7 +1366,7 @@
         .map((s) => `<option value="${s.id}" ${s.id === d.sectorId ? 'selected' : ''}>${escapeHTML(s.name)}</option>`)
         .join('');
 
-      const statusOptions = STATUS_DEFS
+      const statusOptions = STATUS_DEFS.filter((st) => st.id === d.status || getActiveStatuses().includes(st))
         .map((st) => `<option value="${st.id}" ${st.id === d.status ? 'selected' : ''}>${escapeHTML(st.label)}</option>`)
         .join('');
 
@@ -1556,8 +1601,8 @@
   }
 
   function populateStatusSelect(selectEl, selectedStatus) {
-    setSelectOptions(selectEl, STATUS_DEFS.map((st) => ({ value: st.id, label: st.label })));
-    selectEl.value = selectedStatus || 'triagem';
+    setSelectOptions(selectEl, getActiveStatuses().map((st) => ({ value: st.id, label: st.label })));
+    selectEl.value = selectedStatus || getActiveStatuses()[0].id;
   }
 
   function populateAssigneeSelect(selectEl, selectedMember) {

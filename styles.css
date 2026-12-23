@@ -2181,3 +2181,29 @@ button {
     min-width: 100%;
   }
 }
+
+/* ===== Colunas Kanban organizadas ===== */
+.kanban-board { --col-width: 292px; }
+.kanban-col { width: var(--col-width); min-width: var(--col-width); }
+.kanban-layout-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 0 10px; flex-shrink: 0; }
+.workspace-content:has(> .kanban-board.hidden) > .kanban-layout-bar { display: none; }
+.layout-bar-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.layout-seg { display: inline-flex; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); overflow: hidden; }
+.layout-seg-btn { background: #18181b; border: 0; border-right: 1px solid var(--border-subtle); color: var(--text-secondary); font: inherit; font-size: 12px; padding: 5px 11px; cursor: pointer; }
+.layout-seg-btn:last-child { border-right: 0; }
+.layout-seg-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
+.layout-seg-btn.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+.kanban-col-header { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 12px 8px; }
+.kanban-col-title-wrap { width: 100%; }
+.kanban-col-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: var(--text-primary); white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; letter-spacing: .1px; }
+.kanban-col-count { font-size: 12px; padding: 2px 9px; }
+.kanban-col-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 8px; border-top: 1px dashed var(--border-subtle); }
+.kanban-col-actions .col-act { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; padding: 3px 8px; font-size: 11.5px; font-weight: 500; color: var(--text-secondary); background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); cursor: pointer; font-family: inherit; white-space: nowrap; }
+.kanban-col-actions .col-act:hover { color: var(--text-primary); border-color: var(--accent); }
+.kanban-col-actions .col-act-danger:hover { color: #f87171; border-color: #f87171; }
+.kanban-col-actions .col-act-primary { color: var(--accent); }
+.kanban-col-actions .col-spacer { flex: 1; }
+.kanban-board[data-density="compact"] .kanban-col-body { gap: 5px; padding: 6px; }
+.kanban-board[data-density="compact"] .demand-card { padding: 8px 10px; }
+.kanban-col-actions .col-act.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }

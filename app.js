@@ -1190,9 +1190,32 @@
     return [...list].sort(mode === 'due' ? (a, b) => byDue(a, b) || byPrio(a, b) : (a, b) => byPrio(a, b) || byDue(a, b));
   }
 
+  function applyKanbanLayout() {
+    const widths = { narrow: '240px', normal: '292px', wide: '360px' };
+    let w = 'normal', dens = 'comfortable';
+    try { w = localStorage.getItem('kanbanColWidth') || w; dens = localStorage.getItem('kanbanDensity') || dens; } catch (_e) {}
+    if (!widths[w]) w = 'normal';
+    els.kanbanBoard.style.setProperty('--col-width', widths[w]);
+    els.kanbanBoard.dataset.density = dens;
+    document.querySelectorAll('[data-col-width]').forEach((b) => b.classList.toggle('active', b.dataset.colWidth === w));
+    document.querySelectorAll('[data-card-density]').forEach((b) => b.classList.toggle('active', b.dataset.cardDensity === dens));
+  }
+
+  document.addEventListener('click', (e) => {
+    const wb = e.target.closest('[data-col-width]');
+    const db = e.target.closest('[data-card-density]');
+    if (!wb && !db) return;
+    try {
+      if (wb) localStorage.setItem('kanbanColWidth', wb.dataset.colWidth);
+      if (db) localStorage.setItem('kanbanDensity', db.dataset.cardDensity);
+    } catch (_e) {}
+    applyKanbanLayout();
+  });
+
   function renderKanban() {
     const filtered = getFilteredDemands();
     els.kanbanBoard.innerHTML = '';
+    applyKanbanLayout();
 
     getActiveStatuses().forEach((statusDef) => {
       const color = getStatusColor(statusDef.id);
@@ -1213,10 +1236,11 @@
             <span class="kanban-col-count">${colDemands.length}</span>
           </div>
           <div class="kanban-col-actions">
-            ${statusDef.id === 'concluido' && !uiState.showArchived ? '<button type="button" class="col-sort-btn" data-archive-completed title="Arquivar concluídas antigas (sem apagar)">🗄 Arquivar</button>' : ''}
-            <button type="button" class="col-sort-btn${sortMode ? ' active' : ''}" data-sort-col="${statusDef.id}" title="Ordenar: ${sortLabel ? 'por ' + sortLabel.toLowerCase() + ' (clique para alternar)' : 'manual (clique para ordenar por prazo)'}">⇅${sortLabel ? ' ' + sortLabel : ''}</button>
-            <button type="button" class="icon-btn-xs" data-remove-col="${statusDef.id}" title="Remover coluna ${escapeHTML(statusDef.label)}" aria-label="Remover coluna ${escapeHTML(statusDef.label)}">&times;</button>
-            <button type="button" class="icon-btn-xs" data-quick-add="${statusDef.id}" title="Nova demanda em ${escapeHTML(statusDef.label)}">+</button>
+            ${statusDef.id === 'concluido' && !uiState.showArchived ? '<button type="button" class="col-sort-btn col-act" data-archive-completed title="Arquivar concluídas antigas (sem apagar)">🗄 Arquivar</button>' : ''}
+            <button type="button" class="col-sort-btn col-act${sortMode ? ' active' : ''}" data-sort-col="${statusDef.id}" title="Ordenar: ${sortLabel ? 'por ' + sortLabel.toLowerCase() + ' (clique para alternar)' : 'manual (clique para ordenar por prazo)'}">⇅ ${sortLabel ? sortLabel : 'Ordenar'}</button>
+            <span class="col-spacer"></span>
+            <button type="button" class="col-act col-act-danger" data-remove-col="${statusDef.id}" title="Remover coluna ${escapeHTML(statusDef.label)}" aria-label="Remover coluna ${escapeHTML(statusDef.label)}">&times; Remover</button>
+            <button type="button" class="col-act col-act-primary" data-quick-add="${statusDef.id}" title="Nova demanda em ${escapeHTML(statusDef.label)}">+ Nova</button>
           </div>
         </div>
         <div class="kanban-col-body"></div>

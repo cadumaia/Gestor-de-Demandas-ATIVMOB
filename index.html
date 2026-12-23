@@ -227,6 +227,18 @@
       <!-- Conteúdo Principal: Kanban ou Lista -->
       <section class="workspace-content">
         <!-- Quadro Kanban -->
+        <div class="kanban-layout-bar" id="kanbanLayoutBar" role="toolbar" aria-label="Ajustes de layout do quadro">
+          <span class="layout-bar-label">Layout das colunas:</span>
+          <div class="layout-seg" role="group" aria-label="Largura das colunas">
+            <button type="button" class="layout-seg-btn" data-col-width="narrow" title="Colunas estreitas (mais colunas na tela)">Estreita</button>
+            <button type="button" class="layout-seg-btn" data-col-width="normal" title="Largura padrão">Normal</button>
+            <button type="button" class="layout-seg-btn" data-col-width="wide" title="Colunas largas (títulos e cards mais legíveis)">Larga</button>
+          </div>
+          <div class="layout-seg" role="group" aria-label="Densidade dos cards">
+            <button type="button" class="layout-seg-btn" data-card-density="comfortable" title="Cards espaçados">Confortável</button>
+            <button type="button" class="layout-seg-btn" data-card-density="compact" title="Cards compactos">Compacto</button>
+          </div>
+        </div>
         <div class="kanban-board" id="kanbanBoard" aria-label="Quadro Kanban"></div>
 
         <!-- Visualização em Lista -->

@@ -38,11 +38,26 @@
 
   const SECTOR_TABS = {
     suporte_geral: [
-      { id: 'rotinas',      label: 'Rotinas' },
-      { id: 'documentacao', label: 'Documentação' },
-      { id: 'treinamentos', label: 'Treinamentos' }
+      { id: 'rotinas',      label: 'Rotinas',      mode: 'demands' },
+      { id: 'documentacao', label: 'Documentação', mode: 'docs' },
+      { id: 'treinamentos', label: 'Treinamentos', mode: 'demands' }
     ]
   };
+
+  const DEFAULT_DOC_GROUPS = [
+    {
+      id: 'grp_tarifarios',
+      name: 'Tarifários',
+      description: 'Tabelas de preços, fretes e condições comerciais.',
+      color: '#3B82F6'
+    },
+    {
+      id: 'grp_psd',
+      name: 'Documentos PSD',
+      description: 'Manuais, procedimentos e arquivos PSD.',
+      color: '#8B5CF6'
+    }
+  ];
 
   const DEFAULT_SECTORS = [
     {
@@ -462,6 +477,8 @@
       statusColors,
       team: ['Você'],
       demands,
+      docGroups: DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
+      docItems: [],
       nextSeq: 111
     };
   }
@@ -518,11 +535,86 @@
         statusColors,
         team,
         demands: Array.isArray(s.demands) ? s.demands : [],
+        docGroups: Array.isArray(s.docGroups) ? s.docGroups : DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
+        docItems: Array.isArray(s.docItems) ? s.docItems : [],
         nextSeq: Number(s.nextSeq) || (s.demands ? s.demands.length + 101 : 111)
       };
     }
 
     return { load, save, normalizeState };
+  })();
+
+  // ---------------------------------------------------------
+  // Armazenamento de Arquivos Binários (IndexedDB + fallback em memória)
+  // ---------------------------------------------------------
+  const DocFileStore = (() => {
+    const DB_NAME = 'suporteflow_doc_files_v1';
+    const STORE = 'files';
+    const mem = new Map();
+    let dbPromise = null;
+
+    function openDB() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((resolve) => {
+        if (!window.indexedDB) { resolve(null); return; }
+        try {
+          const req = window.indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (_e) {
+          resolve(null);
+        }
+      });
+      return dbPromise;
+    }
+
+    async function put(id, blob) {
+      mem.set(id, blob);
+      const db = await openDB();
+      if (!db) return;
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(STORE, 'readwrite');
+          tx.objectStore(STORE).put(blob, id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_e) { resolve(); }
+      });
+    }
+
+    async function get(id) {
+      if (mem.has(id)) return mem.get(id);
+      const db = await openDB();
+      if (!db) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(STORE, 'readonly');
+          const req = tx.objectStore(STORE).get(id);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch (_e) { resolve(null); }
+      });
+    }
+
+    async function remove(id) {
+      mem.delete(id);
+      const db = await openDB();
+      if (!db) return;
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(STORE, 'readwrite');
+          tx.objectStore(STORE).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_e) { resolve(); }
+      });
+    }
+
+    return { put, get, remove };
   })();
 
   // ---------------------------------------------------------
@@ -547,6 +639,11 @@
     calMode: 'week', // 'week' | 'month'
     showArchived: false,
     expandedSectors: new Set(SECTOR_TABS[state.activeSectorId] ? [state.activeSectorId] : []),
+    docsSearch: '',
+    docsKindFilter: 'all',
+    editingDocGroupId: null,
+    tempDocGroupColor: '#3B82F6',
+    docItemMode: 'file', // 'file' | 'link'
     columnSort: (() => { try { return JSON.parse(localStorage.getItem('kanbanColumnSort')) || {}; } catch (e) { return {}; } })(), // statusId -> 'due' | 'priority'
     calAnchor: new Date()
   };
@@ -575,6 +672,9 @@
     headerSectorTitle: $('headerSectorTitle'),
     headerSectorDesc: $('headerSectorDesc'),
     btnEditCurrentSector: $('btnEditCurrentSector'),
+    topbarDemandControls: $('topbarDemandControls'),
+    kpiStrip: $('kpiStrip'),
+    filtersBar: $('filtersBar'),
     btnViewKanban: $('btnViewKanban'),
     btnViewList: $('btnViewList'),
     btnToggleArchive: $('btnToggleArchive'),
@@ -607,6 +707,35 @@
     listView: $('listView'),
     listTableBody: $('listTableBody'),
     listEmptyState: $('listEmptyState'),
+
+    // Documentação (Anexos & Links)
+    docsView: $('docsView'),
+    docsSearch: $('docsSearch'),
+    docsKindFilter: $('docsKindFilter'),
+    btnNewDocGroup: $('btnNewDocGroup'),
+    btnNewDocItem: $('btnNewDocItem'),
+    docsGroupsGrid: $('docsGroupsGrid'),
+    docsEmptyState: $('docsEmptyState'),
+    modalDocGroup: $('modalDocGroup'),
+    modalDocGroupTitle: $('modalDocGroupTitle'),
+    formDocGroup: $('formDocGroup'),
+    docGroupName: $('docGroupName'),
+    docGroupDesc: $('docGroupDesc'),
+    docGroupColorSwatches: $('docGroupColorSwatches'),
+    btnSaveDocGroup: $('btnSaveDocGroup'),
+    modalDocItem: $('modalDocItem'),
+    formDocItem: $('formDocItem'),
+    docItemGroup: $('docItemGroup'),
+    btnQuickNewDocGroup: $('btnQuickNewDocGroup'),
+    btnDocKindFile: $('btnDocKindFile'),
+    btnDocKindLink: $('btnDocKindLink'),
+    docFileInputGroup: $('docFileInputGroup'),
+    docItemFile: $('docItemFile'),
+    docLinkInputGroup: $('docLinkInputGroup'),
+    docItemUrl: $('docItemUrl'),
+    docItemName: $('docItemName'),
+    docItemNameHint: $('docItemNameHint'),
+    docItemNotes: $('docItemNotes'),
 
     columnColorPopover: $('columnColorPopover'),
     popoverStatusName: $('popoverStatusName'),
@@ -752,19 +881,29 @@
     return SECTOR_TABS[sectorId] || [];
   }
 
+  function getDemandSectorTabs(sectorId) {
+    return getSectorTabs(sectorId).filter((t) => t.mode !== 'docs');
+  }
+
   function getActiveSectorTab(sectorId = state.activeSectorId) {
     const tabs = getSectorTabs(sectorId);
     if (!tabs.length) return '';
     return tabs.some((t) => t.id === state.activeSectorTab) ? state.activeSectorTab : tabs[0].id;
   }
 
+  function isDocsTabActive() {
+    if (state.activeSectorId === 'all') return false;
+    const activeTabId = getActiveSectorTab(state.activeSectorId);
+    const tab = getSectorTabs(state.activeSectorId).find((t) => t.id === activeTabId);
+    return Boolean(tab && tab.mode === 'docs');
+  }
+
   function getDemandTabId(demand) {
-    const tabs = getSectorTabs(demand.sectorId);
+    const tabs = getDemandSectorTabs(demand.sectorId);
     if (!tabs.length) return '';
     if (demand.tabId && tabs.some((t) => t.id === demand.tabId)) return demand.tabId;
     const typeLower = (demand.type || '').toLowerCase();
     if (typeLower.includes('treinamento')) return 'treinamentos';
-    if (typeLower.includes('documenta')) return 'documentacao';
     return tabs[0].id;
   }
 
@@ -877,6 +1016,21 @@
     }
     renderSidebar();
     renderHeader();
+    const docsMode = isDocsTabActive();
+    els.topbarDemandControls.classList.toggle('hidden', docsMode);
+    els.kpiStrip.classList.toggle('hidden', docsMode);
+    els.filtersBar.classList.toggle('hidden', docsMode);
+
+    if (docsMode) {
+      els.kanbanBoard.classList.add('hidden');
+      els.listView.classList.add('hidden');
+      els.calendarView.classList.add('hidden');
+      els.docsView.classList.remove('hidden');
+      renderDocsView();
+      return;
+    }
+
+    els.docsView.classList.add('hidden');
     renderKPIs();
     renderFilterOptions();
     renderViewToggle();
@@ -976,7 +1130,7 @@
         const activeTab = getActiveSectorTab(sec.id);
 
         const tabCounts = {};
-        tabs.forEach((t) => { tabCounts[t.id] = 0; });
+        tabs.forEach((t) => { tabCounts[t.id] = t.mode === 'docs' ? (state.docItems || []).length : 0; });
         state.demands.forEach((d) => {
           if (!d.archived && d.sectorId === sec.id && d.status !== 'concluido') {
             const tid = getDemandTabId(d);
@@ -1024,7 +1178,9 @@
       const tabLabel = activeTab ? getTabLabel(sec.id, activeTab) : '';
       els.headerSectorDot.style.background = sec.color;
       els.headerSectorTitle.textContent = tabLabel ? `${sec.name} · ${tabLabel}` : sec.name;
-      els.headerSectorDesc.textContent = sec.description || 'Espaço dedicado às demandas deste setor.';
+      els.headerSectorDesc.textContent = isDocsTabActive()
+        ? 'Anexos de documentos (PDFs, planilhas, imagens, DOCX e links) organizados por grupos.'
+        : (sec.description || 'Espaço dedicado às demandas deste setor.');
       els.btnEditCurrentSector.classList.remove('hidden');
     }
   }
@@ -1644,7 +1800,7 @@
   }
 
   function populateTabSelect(groupEl, selectEl, sectorId, selectedTabId) {
-    const tabs = getSectorTabs(sectorId);
+    const tabs = getDemandSectorTabs(sectorId);
     if (!tabs.length) {
       groupEl.classList.add('hidden');
       return;
@@ -1722,7 +1878,7 @@
   }
 
   // ---------------------------------------------------------
-  // Modal: Nova Demanda
+  // Modal
   // ---------------------------------------------------------
   function openNewDemandModal(initialStatus = 'triagem') {
     closeColumnColorPopover();
@@ -1753,8 +1909,8 @@
     const title = els.newTitle.value.trim();
     if (!client || !title) return;
 
-    const hasTabs = getSectorTabs(sectorId).length > 0;
-    const tabId = hasTabs ? (els.newTab.value || getActiveSectorTab(sectorId)) : '';
+    const hasTabs = getDemandSectorTabs(sectorId).length > 0;
+    const tabId = hasTabs ? (els.newTab.value || getDemandSectorTabs(sectorId)[0].id) : '';
 
     const newDemand = {
       id: `DEM-${state.nextSeq++}`,
@@ -1859,9 +2015,9 @@
 
     const newSectorId = els.editSector.value;
     const newStatus = els.editStatus.value;
-    const newHasTabs = getSectorTabs(newSectorId).length > 0;
+    const newHasTabs = getDemandSectorTabs(newSectorId).length > 0;
     const oldTabId = getDemandTabId(d);
-    const newTabId = newHasTabs ? (els.editTab.value || getActiveSectorTab(newSectorId)) : '';
+    const newTabId = newHasTabs ? (els.editTab.value || getDemandSectorTabs(newSectorId)[0].id) : '';
 
     if (d.sectorId !== newSectorId) {
       d.logs.unshift({
@@ -2071,6 +2227,343 @@
     closeModal('modalSector');
     renderAll();
     showToast(`Setor excluído e demandas migradas para ${targetSector.name}`);
+  }
+
+  // ---------------------------------------------------------
+  // Repositório de Documentação (Grupos + Anexos & Links)
+  // ---------------------------------------------------------
+  function classifyDocItem(item) {
+    if (item.kind === 'link') return { cat: 'link', badge: 'LINK', previewable: true };
+    const ext = (item.ext || '').toLowerCase();
+    const mime = (item.mimeType || '').toLowerCase();
+    if (ext === 'pdf' || mime.includes('pdf')) return { cat: 'pdf', badge: 'PDF', previewable: true };
+    if (['xls', 'xlsx', 'csv', 'ods'].includes(ext) || mime.includes('sheet') || mime.includes('excel')) {
+      return { cat: 'sheet', badge: ext ? ext.toUpperCase() : 'XLS', previewable: false };
+    }
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext) || mime.startsWith('image/')) {
+      return { cat: 'image', badge: ext ? ext.toUpperCase() : 'IMG', previewable: true };
+    }
+    if (['doc', 'docx', 'odt', 'rtf'].includes(ext) || mime.includes('word')) {
+      return { cat: 'docx', badge: ext ? ext.toUpperCase() : 'DOCX', previewable: false };
+    }
+    return { cat: 'other', badge: ext ? ext.toUpperCase().slice(0, 5) : 'ARQ', previewable: false };
+  }
+
+  function formatFileSize(bytes) {
+    if (!bytes || !Number.isFinite(bytes)) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function renderDocsView() {
+    const groups = state.docGroups || [];
+    const items = state.docItems || [];
+    const q = uiState.docsSearch.trim().toLowerCase();
+    const kindFilter = uiState.docsKindFilter;
+
+    els.docsGroupsGrid.innerHTML = '';
+    if (!groups.length) {
+      els.docsEmptyState.classList.remove('hidden');
+      return;
+    }
+
+    let renderedGroups = 0;
+    groups.forEach((grp) => {
+      const groupItems = items.filter((it) => {
+        if (it.groupId !== grp.id) return false;
+        const info = classifyDocItem(it);
+        if (kindFilter !== 'all' && info.cat !== kindFilter) return false;
+        if (q) {
+          const hay = [grp.name, grp.description, it.name, it.fileName, it.url, it.notes, info.badge].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const groupMatchesSearch = !q || [grp.name, grp.description].join(' ').toLowerCase().includes(q);
+      if ((q || kindFilter !== 'all') && groupItems.length === 0 && !groupMatchesSearch) return;
+
+      renderedGroups++;
+      const card = document.createElement('section');
+      card.className = 'doc-group-card';
+      card.dataset.groupId = grp.id;
+
+      card.innerHTML = `
+        <div class="doc-group-header">
+          <div class="doc-group-title-block">
+            <div class="doc-group-title-row">
+              <span class="doc-group-dot" style="background:${grp.color || '#3B82F6'}"></span>
+              <h3 class="doc-group-name">${escapeHTML(grp.name)}</h3>
+              <span class="sector-subtab-count">${groupItems.length}</span>
+            </div>
+            ${grp.description ? `<p class="doc-group-desc">${escapeHTML(grp.description)}</p>` : ''}
+          </div>
+          <div class="doc-group-actions">
+            <button type="button" class="btn-ghost-xs" data-doc-attach="${grp.id}" title="Anexar documento ou link neste grupo">+ Anexar</button>
+            <button type="button" class="btn-ghost-xs" data-doc-edit-group="${grp.id}" title="Editar grupo">Editar</button>
+            <button type="button" class="icon-btn-xs" data-doc-del-group="${grp.id}" title="Excluir grupo" aria-label="Excluir grupo">&times;</button>
+          </div>
+        </div>
+        <div class="doc-group-body">
+          ${groupItems.length === 0
+            ? '<div class="doc-group-empty">Arraste arquivos aqui ou clique em "+ Anexar" para adicionar PDFs, planilhas, imagens, DOCX ou links.</div>'
+            : groupItems.map((it) => {
+                const info = classifyDocItem(it);
+                const meta = it.kind === 'link'
+                  ? escapeHTML(it.url)
+                  : `${escapeHTML(it.fileName || '')}${it.size ? ' · ' + formatFileSize(it.size) : ''} · ${formatDateTimeBR(it.createdAt)}`;
+                return `
+                  <div class="doc-item-row" data-doc-id="${it.id}">
+                    <div class="doc-item-main">
+                      <span class="doc-type-badge ${info.cat}">${escapeHTML(info.badge)}</span>
+                      <div class="doc-item-info">
+                        <div class="doc-item-name" title="${escapeHTML(it.name)}">${escapeHTML(it.name)}</div>
+                        <div class="doc-item-meta" title="${meta}">${meta}</div>
+                        ${it.notes ? `<div class="doc-item-notes" title="${escapeHTML(it.notes)}">${escapeHTML(it.notes)}</div>` : ''}
+                      </div>
+                    </div>
+                    <div class="doc-item-actions">
+                      ${info.previewable ? `<button type="button" class="btn-ghost-xs" data-doc-open="${it.id}">Abrir</button>` : ''}
+                      ${it.kind === 'file' ? `<button type="button" class="btn-ghost-xs" data-doc-download="${it.id}">Baixar</button>` : ''}
+                      <button type="button" class="icon-btn-xs" data-doc-del-item="${it.id}" title="Remover anexo" aria-label="Remover anexo">&times;</button>
+                    </div>
+                  </div>`;
+              }).join('')}
+        </div>
+      `;
+
+      // Drag-and-drop de arquivos direto no card do grupo
+      card.addEventListener('dragover', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+          e.preventDefault();
+          card.classList.add('drag-over');
+        }
+      });
+      card.addEventListener('dragleave', (e) => {
+        if (!card.contains(e.relatedTarget)) card.classList.remove('drag-over');
+      });
+      card.addEventListener('drop', async (e) => {
+        if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        card.classList.remove('drag-over');
+        await attachFilesToGroup(grp.id, Array.from(e.dataTransfer.files));
+      });
+
+      els.docsGroupsGrid.appendChild(card);
+    });
+
+    els.docsEmptyState.classList.toggle('hidden', renderedGroups > 0);
+  }
+
+  async function attachFilesToGroup(groupId, files, customName = '', notes = '') {
+    if (!files.length) return;
+    for (const file of files) {
+      const id = `DOC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const parts = file.name.split('.');
+      const ext = parts.length > 1 ? parts.pop().toLowerCase() : '';
+      const displayName = (files.length === 1 && customName) ? customName : file.name.replace(/\.[^.]+$/, '') || file.name;
+      await DocFileStore.put(id, file);
+      state.docItems.unshift({
+        id,
+        groupId,
+        name: displayName,
+        kind: 'file',
+        fileName: file.name,
+        mimeType: file.type || '',
+        size: file.size || 0,
+        ext,
+        notes,
+        createdAt: nowISO()
+      });
+    }
+    persist();
+    renderAll();
+    showToast(files.length === 1 ? 'Documento anexado!' : `${files.length} documentos anexados!`);
+  }
+
+  function renderDocGroupColorSwatches() {
+    els.docGroupColorSwatches.innerHTML = COLOR_PALETTE.map((c) => `
+      <button type="button" class="color-swatch${c.toUpperCase() === uiState.tempDocGroupColor.toUpperCase() ? ' selected' : ''}" style="background:${c}" data-doc-grp-color="${c}" title="${c}"></button>
+    `).join('');
+  }
+
+  function openDocGroupModal(groupId = null) {
+    uiState.editingDocGroupId = groupId;
+    if (groupId) {
+      const grp = (state.docGroups || []).find((g) => g.id === groupId);
+      if (!grp) return;
+      els.modalDocGroupTitle.textContent = 'Editar Grupo de Documentos';
+      els.docGroupName.value = grp.name;
+      els.docGroupDesc.value = grp.description || '';
+      uiState.tempDocGroupColor = grp.color || '#3B82F6';
+    } else {
+      els.modalDocGroupTitle.textContent = 'Novo Grupo de Documentos';
+      els.formDocGroup.reset();
+      uiState.tempDocGroupColor = '#3B82F6';
+    }
+    renderDocGroupColorSwatches();
+    els.modalDocGroup.classList.remove('hidden');
+    setTimeout(() => els.docGroupName.focus(), 40);
+  }
+
+  function handleSaveDocGroup(e) {
+    e.preventDefault();
+    const name = els.docGroupName.value.trim();
+    if (!name) return;
+    const description = els.docGroupDesc.value.trim();
+    const color = uiState.tempDocGroupColor || '#3B82F6';
+
+    if (uiState.editingDocGroupId) {
+      const grp = state.docGroups.find((g) => g.id === uiState.editingDocGroupId);
+      if (grp) {
+        grp.name = name;
+        grp.description = description;
+        grp.color = color;
+      }
+      showToast('Grupo atualizado!');
+    } else {
+      const newGrp = {
+        id: `grp_${Date.now().toString(36)}`,
+        name,
+        description,
+        color,
+        createdAt: nowISO()
+      };
+      state.docGroups.push(newGrp);
+      showToast(`Grupo "${name}" criado!`);
+      if (!els.modalDocItem.classList.contains('hidden')) {
+        setSelectOptions(els.docItemGroup, state.docGroups.map((g) => ({ value: g.id, label: g.name })));
+        els.docItemGroup.value = newGrp.id;
+      }
+    }
+
+    persist();
+    closeModal('modalDocGroup');
+    renderAll();
+  }
+
+  async function deleteDocGroup(groupId) {
+    const grp = state.docGroups.find((g) => g.id === groupId);
+    if (!grp) return;
+    const attached = state.docItems.filter((it) => it.groupId === groupId);
+    const msg = attached.length
+      ? `Excluir o grupo "${grp.name}" e seus ${attached.length} anexo(s)?`
+      : `Excluir o grupo "${grp.name}"?`;
+    if (!window.confirm(msg)) return;
+
+    for (const it of attached) {
+      if (it.kind === 'file') await DocFileStore.remove(it.id);
+    }
+    state.docItems = state.docItems.filter((it) => it.groupId !== groupId);
+    state.docGroups = state.docGroups.filter((g) => g.id !== groupId);
+    persist();
+    renderAll();
+    showToast(`Grupo "${grp.name}" excluído`);
+  }
+
+  function setDocItemMode(mode) {
+    uiState.docItemMode = mode;
+    els.btnDocKindFile.classList.toggle('active', mode === 'file');
+    els.btnDocKindLink.classList.toggle('active', mode === 'link');
+    els.docFileInputGroup.classList.toggle('hidden', mode !== 'file');
+    els.docLinkInputGroup.classList.toggle('hidden', mode !== 'link');
+    els.docItemNameHint.textContent = mode === 'file'
+      ? '(opcional para arquivos — usa o nome do arquivo)'
+      : '*';
+  }
+
+  function openDocItemModal(preselectedGroupId = null) {
+    if (!state.docGroups.length) {
+      showToast('Crie um grupo de documentos primeiro');
+      openDocGroupModal(null);
+      return;
+    }
+    els.formDocItem.reset();
+    setSelectOptions(els.docItemGroup, state.docGroups.map((g) => ({ value: g.id, label: g.name })));
+    if (preselectedGroupId && state.docGroups.some((g) => g.id === preselectedGroupId)) {
+      els.docItemGroup.value = preselectedGroupId;
+    }
+    setDocItemMode('file');
+    els.modalDocItem.classList.remove('hidden');
+  }
+
+  async function handleSaveDocItem(e) {
+    e.preventDefault();
+    const groupId = els.docItemGroup.value;
+    if (!groupId) return;
+    const notes = els.docItemNotes.value.trim();
+
+    if (uiState.docItemMode === 'link') {
+      const rawUrl = els.docItemUrl.value.trim();
+      const name = els.docItemName.value.trim();
+      if (!rawUrl) { showToast('Informe a URL do link'); return; }
+      const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+      state.docItems.unshift({
+        id: `DOC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        groupId,
+        name: name || rawUrl.replace(/^https?:\/\//i, ''),
+        kind: 'link',
+        url,
+        notes,
+        createdAt: nowISO()
+      });
+      persist();
+      closeModal('modalDocItem');
+      renderAll();
+      showToast('Link anexado!');
+      return;
+    }
+
+    const files = Array.from(els.docItemFile.files || []);
+    if (!files.length) { showToast('Selecione ao menos um arquivo'); return; }
+    closeModal('modalDocItem');
+    await attachFilesToGroup(groupId, files, els.docItemName.value.trim(), notes);
+  }
+
+  async function openDocItem(docId) {
+    const it = state.docItems.find((d) => d.id === docId);
+    if (!it) return;
+    if (it.kind === 'link') {
+      window.open(it.url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const blob = await DocFileStore.get(it.id);
+    if (!blob) {
+      showToast('Arquivo não encontrado neste navegador (anexe novamente se veio de backup JSON)');
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function downloadDocItem(docId) {
+    const it = state.docItems.find((d) => d.id === docId);
+    if (!it || it.kind !== 'file') return;
+    const blob = await DocFileStore.get(it.id);
+    if (!blob) {
+      showToast('Arquivo não encontrado neste navegador');
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = it.fileName || it.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  async function deleteDocItem(docId) {
+    const it = state.docItems.find((d) => d.id === docId);
+    if (!it) return;
+    if (it.kind === 'file') await DocFileStore.remove(it.id);
+    state.docItems = state.docItems.filter((d) => d.id !== docId);
+    persist();
+    renderAll();
+    showToast('Anexo removido');
   }
 
   // ---------------------------------------------------------
@@ -2405,6 +2898,43 @@
       showToast(`${name} adicionado à equipe`);
     });
 
+    // Documentação (Anexos & Links)
+    els.docsSearch.addEventListener('input', (e) => {
+      uiState.docsSearch = e.target.value;
+      renderDocsView();
+    });
+    els.docsKindFilter.addEventListener('change', (e) => {
+      uiState.docsKindFilter = e.target.value;
+      renderDocsView();
+    });
+    els.btnNewDocGroup.addEventListener('click', () => openDocGroupModal(null));
+    els.btnNewDocItem.addEventListener('click', () => openDocItemModal(null));
+    els.btnQuickNewDocGroup.addEventListener('click', () => openDocGroupModal(null));
+    els.docGroupColorSwatches.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-doc-grp-color]');
+      if (!btn) return;
+      uiState.tempDocGroupColor = btn.dataset.docGrpColor;
+      renderDocGroupColorSwatches();
+    });
+    els.formDocGroup.addEventListener('submit', handleSaveDocGroup);
+    els.btnDocKindFile.addEventListener('click', () => setDocItemMode('file'));
+    els.btnDocKindLink.addEventListener('click', () => setDocItemMode('link'));
+    els.formDocItem.addEventListener('submit', handleSaveDocItem);
+    els.docsGroupsGrid.addEventListener('click', (e) => {
+      const attachBtn = e.target.closest('[data-doc-attach]');
+      if (attachBtn) { openDocItemModal(attachBtn.dataset.docAttach); return; }
+      const editGrpBtn = e.target.closest('[data-doc-edit-group]');
+      if (editGrpBtn) { openDocGroupModal(editGrpBtn.dataset.docEditGroup); return; }
+      const delGrpBtn = e.target.closest('[data-doc-del-group]');
+      if (delGrpBtn) { deleteDocGroup(delGrpBtn.dataset.docDelGroup); return; }
+      const openBtn = e.target.closest('[data-doc-open]');
+      if (openBtn) { openDocItem(openBtn.dataset.docOpen); return; }
+      const dlBtn = e.target.closest('[data-doc-download]');
+      if (dlBtn) { downloadDocItem(dlBtn.dataset.docDownload); return; }
+      const delItemBtn = e.target.closest('[data-doc-del-item]');
+      if (delItemBtn) { deleteDocItem(delItemBtn.dataset.docDelItem); }
+    });
+
     // Atalhos de Teclado
     document.addEventListener('keydown', (e) => {
       const tag = (e.target.tagName || '').toLowerCase();
@@ -2412,7 +2942,7 @@
 
       if (e.key === 'Escape') {
         closeColumnColorPopover();
-        ['modalSector', 'modalTeam', 'modalNewDemand', 'modalDetailDemand'].forEach((id) => {
+        ['modalSector', 'modalTeam', 'modalNewDemand', 'modalDetailDemand', 'modalDocGroup', 'modalDocItem'].forEach((id) => {
           if (!$(id).classList.contains('hidden')) closeModal(id);
         });
         return;
@@ -2422,10 +2952,12 @@
 
       if (e.key === '/') {
         e.preventDefault();
-        els.filterSearch.focus();
+        if (isDocsTabActive()) els.docsSearch.focus();
+        else els.filterSearch.focus();
       } else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        openNewDemandModal('triagem');
+        if (isDocsTabActive()) openDocItemModal(null);
+        else openNewDemandModal('triagem');
       }
     });
   }

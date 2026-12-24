@@ -2207,3 +2207,17 @@ button {
 .kanban-board[data-density="compact"] .kanban-col-body { gap: 5px; padding: 6px; }
 .kanban-board[data-density="compact"] .demand-card { padding: 8px 10px; }
 .kanban-col-actions .col-act.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+/* ===== Alinhamento do cabeçalho (sidebar + topbar) ===== */
+.sidebar-header { box-sizing: border-box; height: 80px; padding: 0 16px; flex-shrink: 0; }
+.topbar { box-sizing: border-box; min-height: 80px; padding-top: 0; padding-bottom: 0; }
+.topbar-left { align-items: center; }
+.current-sector-heading { display: flex; flex-direction: column; justify-content: center; }
+.current-sector-title-row { flex-wrap: nowrap; min-height: 32px; }
+.current-sector-title-row > * { flex-shrink: 0; }
+.current-sector-title-row h1 { flex-shrink: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.current-sector-title-row .btn-ghost-sm { align-self: center; }
+.topbar-right { align-items: center; }
+@media (max-width: 900px) { .topbar { padding-top: 12px; padding-bottom: 12px; } }
+.topbar-left { align-items: flex-start; }
+.topbar-left .mobile-menu-btn { height: 32px; width: 32px; align-self: flex-start; }

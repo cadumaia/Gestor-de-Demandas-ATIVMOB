@@ -233,6 +233,7 @@
       activeSectorId: 'suporte_geral',
       activeSectorTab: 'rotinas',
       activeView: 'kanban',
+      viewsByScope: {},
       sectors: JSON.parse(JSON.stringify(DEFAULT_SECTORS)),
       statusColors,
       removedStatuses: [],
@@ -298,11 +299,28 @@
       const demands = (Array.isArray(s.demands) ? s.demands : [])
         .filter((d) => !removedSeedDemands.has(d.id))
         .map((d) => (removedSectorIds.has(d.sectorId) ? { ...d, sectorId: sectors[0].id } : d));
+      const activeSectorTab = (SECTOR_TABS.suporte_geral.some((t) => t.id === s.activeSectorTab)) ? s.activeSectorTab : 'rotinas';
+      const fallbackView = ['list', 'calendar'].includes(s.activeView) ? s.activeView : 'kanban';
+      const viewsByScope = {};
+      if (s.viewsByScope && typeof s.viewsByScope === 'object') {
+        Object.keys(s.viewsByScope).forEach((k) => {
+          if (['kanban', 'list', 'calendar'].includes(s.viewsByScope[k])) {
+            viewsByScope[k] = s.viewsByScope[k];
+          }
+        });
+      } else if (fallbackView !== 'kanban') {
+        const tabs = SECTOR_TABS[activeSectorId] || [];
+        const initScope = activeSectorId === 'all'
+          ? 'all'
+          : (tabs.length ? `${activeSectorId}:${tabs.some((t) => t.id === activeSectorTab) ? activeSectorTab : tabs[0].id}` : activeSectorId);
+        viewsByScope[initScope] = fallbackView;
+      }
       return {
         version: 2,
         activeSectorId,
-        activeSectorTab: (SECTOR_TABS.suporte_geral.some((t) => t.id === s.activeSectorTab)) ? s.activeSectorTab : 'rotinas',
-        activeView: ['list', 'calendar'].includes(s.activeView) ? s.activeView : 'kanban',
+        activeSectorTab,
+        activeView: fallbackView,
+        viewsByScope,
         sectors,
         statusColors,
         customStatuses,
@@ -665,6 +683,24 @@
     return tabs.some((t) => t.id === state.activeSectorTab) ? state.activeSectorTab : tabs[0].id;
   }
 
+  function getCurrentViewScopeKey() {
+    if (state.activeSectorId === 'all') return 'all';
+    const tabId = getActiveSectorTab(state.activeSectorId);
+    return tabId ? `${state.activeSectorId}:${tabId}` : state.activeSectorId;
+  }
+
+  function getActiveView() {
+    const v = state.viewsByScope && state.viewsByScope[getCurrentViewScopeKey()];
+    return ['kanban', 'list', 'calendar'].includes(v) ? v : 'kanban';
+  }
+
+  function setActiveView(view) {
+    const valid = ['list', 'calendar'].includes(view) ? view : 'kanban';
+    if (!state.viewsByScope || typeof state.viewsByScope !== 'object') state.viewsByScope = {};
+    state.viewsByScope[getCurrentViewScopeKey()] = valid;
+    state.activeView = valid;
+  }
+
   function isDocsTabActive() {
     if (state.activeSectorId === 'all') return false;
     const activeTabId = getActiveSectorTab(state.activeSectorId);
@@ -944,9 +980,10 @@
     renderKPIs();
     renderFilterOptions();
     renderViewToggle();
-    if (state.activeView === 'kanban') {
+    const currentView = getActiveView();
+    if (currentView === 'kanban') {
       renderKanban();
-    } else if (state.activeView === 'calendar') {
+    } else if (currentView === 'calendar') {
       renderCalendar();
     } else {
       renderList();
@@ -1163,7 +1200,7 @@
   }
 
   function renderViewToggle() {
-    const v = state.activeView;
+    const v = getActiveView();
     [['kanban', els.btnViewKanban, els.kanbanBoard],
      ['list', els.btnViewList, els.listView],
      ['calendar', els.btnViewCalendar, els.calendarView]].forEach(([key, btn, panel]) => {
@@ -2631,18 +2668,18 @@
     });
 
     els.btnViewKanban.addEventListener('click', () => {
-      state.activeView = 'kanban';
+      setActiveView('kanban');
       persist();
       renderAll();
     });
     els.btnViewList.addEventListener('click', () => {
-      state.activeView = 'list';
+      setActiveView('list');
       persist();
       renderAll();
     });
 
     els.btnViewCalendar.addEventListener('click', () => {
-      state.activeView = 'calendar';
+      setActiveView('calendar');
       persist();
       renderAll();
     });

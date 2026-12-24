@@ -237,6 +237,7 @@
       statusColors,
       removedStatuses: [],
       customStatuses: [],
+      statusLabels: {},
       team: ['Você'],
       demands,
       docGroups: DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
@@ -305,7 +306,7 @@
         sectors,
         statusColors,
         customStatuses,
-        removedStatuses: (Array.isArray(s.removedStatuses) ? s.removedStatuses : []).filter((id) => STATUS_DEFS.some((st) => st.id === id)),
+        statusLabels: (s.statusLabels && typeof s.statusLabels === 'object') ? s.statusLabels : {},        removedStatuses: (Array.isArray(s.removedStatuses) ? s.removedStatuses : []).filter((id) => STATUS_DEFS.some((st) => st.id === id)),
         team,
         demands,
         docGroups: Array.isArray(s.docGroups) ? s.docGroups : DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
@@ -687,7 +688,8 @@
   }
 
   function getAllStatuses() {
-    return [...STATUS_DEFS, ...((state && state.customStatuses) || [])];
+    const labels = (state && state.statusLabels) || {};
+    return [...STATUS_DEFS.map((s) => (labels[s.id] ? { ...s, label: labels[s.id] } : s)), ...((state && state.customStatuses) || [])];
   }
 
   function isDoneStatus(id) {
@@ -736,7 +738,18 @@
     $('newColumnColorPicker').value = tempColumnColor;
   }
 
+  let editingColumnId = null;
+
+  function setColumnModalMode(editing, def) {
+    $('modalNewColumnTitle').textContent = editing ? 'Editar Coluna' : 'Nova Coluna';
+    $('btnSaveNewColumn').textContent = editing ? 'Salvar alterações' : 'Criar coluna';
+    const isCustom = !!(def && def.custom);
+    $('newColumnIsDone').closest('label').style.display = (!editing || isCustom) ? 'flex' : 'none';
+  }
+
   function openNewColumnModal() {
+    editingColumnId = null;
+    setColumnModalMode(false);
     $('newColumnName').value = '';
     $('newColumnIsDone').checked = false;
     tempColumnColor = COLOR_PALETTE[0];
@@ -745,9 +758,43 @@
     $('newColumnName').focus();
   }
 
+  function openEditColumnModal(statusId) {
+    const def = getStatusDef(statusId);
+    editingColumnId = statusId;
+    $('newColumnName').value = def.label;
+    $('newColumnIsDone').checked = isDoneStatus(statusId);
+    tempColumnColor = getStatusColor(statusId);
+    setColumnModalMode(true, def);
+    renderNewColumnSwatches();
+    $('modalNewColumn').classList.remove('hidden');
+    $('newColumnName').focus();
+  }
+
   function saveNewColumn() {
     const name = $('newColumnName').value.trim();
     if (!name) { showToast('Informe o nome da coluna'); return; }
+    if (editingColumnId) {
+      const id = editingColumnId;
+      const custom = (state.customStatuses || []).find((s) => s.id === id);
+      if (custom) {
+        custom.label = name;
+        custom.isDone = $('newColumnIsDone').checked;
+        custom.defaultColor = tempColumnColor;
+      } else {
+        state.statusLabels = { ...(state.statusLabels || {}), [id]: name };
+      }
+      state.statusColors[id] = tempColumnColor;
+      editingColumnId = null;
+      persist();
+      closeModal('modalNewColumn');
+      renderAll();
+      showToast('Coluna atualizada');
+      return;
+    }
+    saveNewColumnCreate(name);
+  }
+
+  function saveNewColumnCreate(name) {
     const id = `custom_${Date.now().toString(36)}`;
     state.customStatuses = [...(state.customStatuses || []), {
       id, label: name, defaultColor: tempColumnColor, isDone: $('newColumnIsDone').checked, custom: true
@@ -1304,6 +1351,7 @@
             ${isDoneStatus(statusDef.id) && !uiState.showArchived ? '<button type="button" class="col-sort-btn col-act" data-archive-completed title="Arquivar concluídas antigas (sem apagar)">🗄 Arquivar</button>' : ''}
             <button type="button" class="col-sort-btn col-act${sortMode ? ' active' : ''}" data-sort-col="${statusDef.id}" title="Ordenar: ${sortLabel ? 'por ' + sortLabel.toLowerCase() + ' (clique para alternar)' : 'manual (clique para ordenar por prazo)'}">⇅ ${sortLabel ? sortLabel : 'Ordenar'}</button>
             <span class="col-spacer"></span>
+            <button type="button" class="col-act" data-edit-col="${statusDef.id}" title="Editar coluna ${escapeHTML(statusDef.label)}">✎ Editar</button>
             <button type="button" class="col-act col-act-danger" data-remove-col="${statusDef.id}" title="Remover coluna ${escapeHTML(statusDef.label)}" aria-label="Remover coluna ${escapeHTML(statusDef.label)}">&times; Remover</button>
             <button type="button" class="col-act col-act-primary" data-quick-add="${statusDef.id}" title="Nova demanda em ${escapeHTML(statusDef.label)}">+ Nova</button>
           </div>
@@ -1328,6 +1376,7 @@
         renderKanban();
       });
 
+      col.querySelector('[data-edit-col]').addEventListener('click', () => openEditColumnModal(statusDef.id));
       col.querySelector('[data-remove-col]').addEventListener('click', () => removeStatusColumn(statusDef.id));
 
       // Botão + rápido na coluna
@@ -1368,13 +1417,6 @@
 
       els.kanbanBoard.appendChild(col);
     });
-
-    const addCol = document.createElement('button');
-    addCol.type = 'button';
-    addCol.className = 'btn-ghost-xs add-column-btn';
-    addCol.textContent = '+ Nova coluna';
-    addCol.addEventListener('click', openNewColumnModal);
-    els.kanbanBoard.appendChild(addCol);
 
     if ((state.removedStatuses || []).length) {
       const restore = document.createElement('button');

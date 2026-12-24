@@ -127,7 +127,7 @@
 
   function getDueState(dueDate, status) {
     if (!dueDate) return 'none';
-    if (status === 'concluido') return 'done';
+    if (isDoneStatus(status)) return 'done';
     const now = Date.now();
     const target = new Date(dueDate).getTime();
     if (Number.isNaN(target)) return 'none';
@@ -236,6 +236,7 @@
       sectors: JSON.parse(JSON.stringify(DEFAULT_SECTORS)),
       statusColors,
       removedStatuses: [],
+      customStatuses: [],
       team: ['Você'],
       demands,
       docGroups: DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
@@ -287,6 +288,9 @@
       const filteredSectors = (s.sectors || []).filter((sec) => !removedSectorIds.has(sec.id));
       const sectors = filteredSectors.length ? filteredSectors : seed.sectors;
       const team = (s.team && s.team.length) ? s.team : ['Você'];
+      const customStatuses = (Array.isArray(s.customStatuses) ? s.customStatuses : [])
+        .filter((c) => c && c.id && c.label)
+        .map((c) => ({ id: String(c.id), label: String(c.label), defaultColor: c.defaultColor || '#3B82F6', isDone: !!c.isDone, custom: true }));
       const activeSectorId = (s.activeSectorId === 'all' || sectors.some((sec) => sec.id === s.activeSectorId))
         ? s.activeSectorId
         : sectors[0].id;
@@ -300,6 +304,7 @@
         activeView: ['list', 'calendar'].includes(s.activeView) ? s.activeView : 'kanban',
         sectors,
         statusColors,
+        customStatuses,
         removedStatuses: (Array.isArray(s.removedStatuses) ? s.removedStatuses : []).filter((id) => STATUS_DEFS.some((st) => st.id === id)),
         team,
         demands,
@@ -681,19 +686,30 @@
     return tab ? tab.label : '';
   }
 
+  function getAllStatuses() {
+    return [...STATUS_DEFS, ...((state && state.customStatuses) || [])];
+  }
+
+  function isDoneStatus(id) {
+    if (id === 'concluido') return true;
+    const c = ((state && state.customStatuses) || []).find((s) => s.id === id);
+    return !!(c && c.isDone);
+  }
+
   function getStatusDef(id) {
-    return STATUS_DEFS.find((s) => s.id === id) || STATUS_DEFS[0];
+    return getAllStatuses().find((s) => s.id === id) || STATUS_DEFS[0];
   }
 
   function getActiveStatuses() {
     const removed = state.removedStatuses || [];
-    return STATUS_DEFS.filter((s) => !removed.includes(s.id));
+    return getAllStatuses().filter((s) => !removed.includes(s.id));
   }
 
   function removeStatusColumn(statusId) {
     const active = getActiveStatuses();
     if (active.length <= 1) { showToast('Mantenha ao menos uma coluna.'); return; }
     const def = getStatusDef(statusId);
+    const isCustom = (state.customStatuses || []).some((s) => s.id === statusId);
     const target = active.find((s) => s.id !== statusId);
     const affected = state.demands.filter((d) => d.status === statusId);
     const msg = affected.length
@@ -701,11 +717,60 @@
       : `Remover a coluna "${def.label}"?`;
     if (!window.confirm(msg)) return;
     affected.forEach((d) => { d.status = target.id; });
-    state.removedStatuses = [...(state.removedStatuses || []), statusId];
+    if (isCustom) {
+      state.customStatuses = state.customStatuses.filter((s) => s.id !== statusId);
+      delete state.statusColors[statusId];
+    } else {
+      state.removedStatuses = [...(state.removedStatuses || []), statusId];
+    }
     persist();
     renderAll();
     showToast(`Coluna "${def.label}" removida`);
   }
+
+  let tempColumnColor = COLOR_PALETTE[0];
+
+  function renderNewColumnSwatches() {
+    const box = $('newColumnSwatches');
+    box.innerHTML = COLOR_PALETTE.map((c) => `<button type="button" class="color-swatch${c.toUpperCase() === tempColumnColor.toUpperCase() ? ' selected' : ''}" style="background:${c}" data-new-col-color="${c}" title="${c}"></button>`).join('');
+    $('newColumnColorPicker').value = tempColumnColor;
+  }
+
+  function openNewColumnModal() {
+    $('newColumnName').value = '';
+    $('newColumnIsDone').checked = false;
+    tempColumnColor = COLOR_PALETTE[0];
+    renderNewColumnSwatches();
+    $('modalNewColumn').classList.remove('hidden');
+    $('newColumnName').focus();
+  }
+
+  function saveNewColumn() {
+    const name = $('newColumnName').value.trim();
+    if (!name) { showToast('Informe o nome da coluna'); return; }
+    const id = `custom_${Date.now().toString(36)}`;
+    state.customStatuses = [...(state.customStatuses || []), {
+      id, label: name, defaultColor: tempColumnColor, isDone: $('newColumnIsDone').checked, custom: true
+    }];
+    state.statusColors[id] = tempColumnColor;
+    persist();
+    closeModal('modalNewColumn');
+    renderAll();
+    showToast(`Coluna "${name}" criada`);
+  }
+
+  document.addEventListener('click', (e) => {
+    const sw = e.target.closest('[data-new-col-color]');
+    if (sw) { tempColumnColor = sw.dataset.newColColor; renderNewColumnSwatches(); return; }
+    if (e.target.closest('#btnOpenNewColumn')) openNewColumnModal();
+    if (e.target.closest('#btnSaveNewColumn')) saveNewColumn();
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'newColumnColorPicker') { tempColumnColor = e.target.value.toUpperCase(); renderNewColumnSwatches(); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.id === 'newColumnName') { e.preventDefault(); saveNewColumn(); }
+  });
 
   function restoreStatusColumns() {
     state.removedStatuses = [];
@@ -752,7 +817,7 @@
     const days = Number(input.replace(',', '.'));
     if (!Number.isFinite(days) || days < 0) { showToast('Valor inválido'); return; }
     const limit = Date.now() - days * 24 * 3600 * 1000;
-    const targets = getScopedDemands().filter((d) => d.status === 'concluido' && lastActivityTime(d) <= limit);
+    const targets = getScopedDemands().filter((d) => isDoneStatus(d.status) && lastActivityTime(d) <= limit);
     if (!targets.length) { showToast('Nenhuma demanda concluída para arquivar'); return; }
     targets.forEach((d) => {
       d.archived = true;
@@ -784,8 +849,8 @@
       if (uiState.priority !== 'all' && d.priority !== uiState.priority) return false;
       if (uiState.assignee !== 'all' && d.assignee !== uiState.assignee) return false;
 
-      if (uiState.kpiFilter === 'active' && d.status === 'concluido') return false;
-      if (uiState.kpiFilter === 'urgent' && (d.status === 'concluido' || !['Urgente', 'Alta'].includes(d.priority))) return false;
+      if (uiState.kpiFilter === 'active' && isDoneStatus(d.status)) return false;
+      if (uiState.kpiFilter === 'urgent' && (isDoneStatus(d.status) || !['Urgente', 'Alta'].includes(d.priority))) return false;
       if (uiState.kpiFilter === 'due') {
         const dueState = getDueState(d.dueDate, d.status);
         if (dueState !== 'overdue' && dueState !== 'soon') return false;
@@ -842,7 +907,7 @@
   }
 
   function renderSidebar() {
-    const activeAllCount = state.demands.filter((d) => !d.archived && d.status !== 'concluido').length;
+    const activeAllCount = state.demands.filter((d) => !d.archived && !isDoneStatus(d.status)).length;
     els.countAllSectors.textContent = activeAllCount;
     els.navAllSectors.classList.toggle('active', state.activeSectorId === 'all');
     els.teamCountBadge.textContent = state.team.length;
@@ -853,7 +918,7 @@
       const hasTabs = tabs.length > 0;
       const isExpanded = hasTabs && uiState.expandedSectors.has(sec.id);
       const isSectorActive = state.activeSectorId === sec.id;
-      const count = state.demands.filter((d) => !d.archived && d.sectorId === sec.id && d.status !== 'concluido').length;
+      const count = state.demands.filter((d) => !d.archived && d.sectorId === sec.id && !isDoneStatus(d.status)).length;
 
       const group = document.createElement('div');
       group.className = 'sector-nav-group';
@@ -930,7 +995,7 @@
         const tabCounts = {};
         tabs.forEach((t) => { tabCounts[t.id] = t.mode === 'docs' ? (state.docItems || []).length : 0; });
         state.demands.forEach((d) => {
-          if (!d.archived && d.sectorId === sec.id && d.status !== 'concluido') {
+          if (!d.archived && d.sectorId === sec.id && !isDoneStatus(d.status)) {
             const tid = getDemandTabId(d);
             if (tabCounts[tid] !== undefined) tabCounts[tid]++;
           }
@@ -985,8 +1050,8 @@
 
   function renderKPIs() {
     const scoped = getScopedDemands();
-    const active = scoped.filter((d) => d.status !== 'concluido').length;
-    const urgent = scoped.filter((d) => d.status !== 'concluido' && ['Urgente', 'Alta'].includes(d.priority)).length;
+    const active = scoped.filter((d) => !isDoneStatus(d.status)).length;
+    const urgent = scoped.filter((d) => !isDoneStatus(d.status) && ['Urgente', 'Alta'].includes(d.priority)).length;
     const due = scoped.filter((d) => {
       const ds = getDueState(d.dueDate, d.status);
       return ds === 'overdue' || ds === 'soon';
@@ -1236,7 +1301,7 @@
             <span class="kanban-col-count">${colDemands.length}</span>
           </div>
           <div class="kanban-col-actions">
-            ${statusDef.id === 'concluido' && !uiState.showArchived ? '<button type="button" class="col-sort-btn col-act" data-archive-completed title="Arquivar concluídas antigas (sem apagar)">🗄 Arquivar</button>' : ''}
+            ${isDoneStatus(statusDef.id) && !uiState.showArchived ? '<button type="button" class="col-sort-btn col-act" data-archive-completed title="Arquivar concluídas antigas (sem apagar)">🗄 Arquivar</button>' : ''}
             <button type="button" class="col-sort-btn col-act${sortMode ? ' active' : ''}" data-sort-col="${statusDef.id}" title="Ordenar: ${sortLabel ? 'por ' + sortLabel.toLowerCase() + ' (clique para alternar)' : 'manual (clique para ordenar por prazo)'}">⇅ ${sortLabel ? sortLabel : 'Ordenar'}</button>
             <span class="col-spacer"></span>
             <button type="button" class="col-act col-act-danger" data-remove-col="${statusDef.id}" title="Remover coluna ${escapeHTML(statusDef.label)}" aria-label="Remover coluna ${escapeHTML(statusDef.label)}">&times; Remover</button>
@@ -1303,6 +1368,13 @@
 
       els.kanbanBoard.appendChild(col);
     });
+
+    const addCol = document.createElement('button');
+    addCol.type = 'button';
+    addCol.className = 'btn-ghost-xs add-column-btn';
+    addCol.textContent = '+ Nova coluna';
+    addCol.addEventListener('click', openNewColumnModal);
+    els.kanbanBoard.appendChild(addCol);
 
     if ((state.removedStatuses || []).length) {
       const restore = document.createElement('button');
@@ -1390,7 +1462,7 @@
         .map((s) => `<option value="${s.id}" ${s.id === d.sectorId ? 'selected' : ''}>${escapeHTML(s.name)}</option>`)
         .join('');
 
-      const statusOptions = STATUS_DEFS.filter((st) => st.id === d.status || getActiveStatuses().includes(st))
+      const statusOptions = getAllStatuses().filter((st) => st.id === d.status || getActiveStatuses().some((a) => a.id === st.id))
         .map((st) => `<option value="${st.id}" ${st.id === d.status ? 'selected' : ''}>${escapeHTML(st.label)}</option>`)
         .join('');
 
@@ -1798,7 +1870,7 @@
     els.editDescription.value = d.description || '';
     els.detailCreatedAt.textContent = `Criada em ${formatDateTimeBR(d.createdAt)}`;
     els.btnArchiveDemand.textContent = d.archived ? 'Restaurar do arquivo' : 'Arquivar';
-    els.btnArchiveDemand.classList.toggle('hidden', !d.archived && d.status !== 'concluido');
+    els.btnArchiveDemand.classList.toggle('hidden', !d.archived && !isDoneStatus(d.status));
 
     renderTypeChips(els.editTypeChips, els.editType, d.sectorId);
     renderDetailChecklist(d);

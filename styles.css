@@ -2221,3 +2221,5 @@ button {
 @media (max-width: 900px) { .topbar { padding-top: 12px; padding-bottom: 12px; } }
 .topbar-left { align-items: flex-start; }
 .topbar-left .mobile-menu-btn { height: 32px; width: 32px; align-self: flex-start; }
+.add-column-btn { align-self: flex-start; flex: 0 0 auto; margin: 8px; white-space: nowrap; border: 1px dashed var(--border-subtle); padding: 8px 14px; }
+.add-column-btn:hover { border-color: var(--accent); color: var(--accent); }

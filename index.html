@@ -238,6 +238,7 @@
             <button type="button" class="layout-seg-btn" data-card-density="comfortable" title="Cards espaçados">Confortável</button>
             <button type="button" class="layout-seg-btn" data-card-density="compact" title="Cards compactos">Compacto</button>
           </div>
+          <button type="button" class="btn-primary-sm" id="btnOpenNewColumn" style="margin-left:auto">+ Nova coluna</button>
         </div>
         <div class="kanban-board" id="kanbanBoard" aria-label="Quadro Kanban"></div>
 
@@ -706,6 +707,33 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" data-close-modal="modalTeam">Concluir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Nova Coluna -->
+  <div class="modal-overlay hidden" id="modalNewColumn" role="dialog" aria-modal="true" aria-labelledby="modalNewColumnTitle">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <h2 id="modalNewColumnTitle">Nova Coluna</h2>
+        <button type="button" class="icon-btn" data-close-modal="modalNewColumn" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-form">
+        <div class="modal-body">
+          <label class="field-label" for="newColumnName">Nome da coluna</label>
+          <input type="text" id="newColumnName" maxlength="40" placeholder="Ex.: Em Homologação" />
+          <label class="field-label" style="margin-top:12px;display:block">Cor</label>
+          <div class="swatch-row" id="newColumnSwatches"></div>
+          <div class="popover-custom-row"><input type="color" id="newColumnColorPicker" /></div>
+          <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px">
+            <input type="checkbox" id="newColumnIsDone" /> Coluna de conclusão (demandas contam como concluídas e podem ser arquivadas)
+          </label>
+          <p class="muted-sm" style="margin-top:10px">A coluna terá as mesmas opções das demais: cor editável, ordenação, nova demanda e remoção.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="modalNewColumn">Cancelar</button>
+          <button type="button" class="btn-primary" id="btnSaveNewColumn">Criar coluna</button>
         </div>
       </div>
     </div>

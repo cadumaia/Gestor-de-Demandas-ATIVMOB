@@ -1795,6 +1795,25 @@ button {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
   animation: toastIn 0.2s ease;
 }
+.toast-with-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.toast-action {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: #fff;
+  font-family: var(--font-main);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.toast-action:hover { background: var(--accent); }
+.toast-warning { border-color: #f59e0b; }
+.toast-danger { border-color: var(--danger); }
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -2225,3 +2244,64 @@ button {
 .add-column-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 .status-color-panel { display: none !important; }
+
+
+/* ===== Etiquetas, recorrência e indicadores do card ===== */
+.badge-tag {
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+.badge-recur {
+  background: rgba(6, 182, 212, 0.14);
+  color: #22d3ee;
+  border: 1px solid rgba(6, 182, 212, 0.3);
+}
+.idle-tag {
+  font-size: 11px;
+  color: #fbbf24;
+  white-space: nowrap;
+}
+
+/* ===== Sidebar: estados de backup e lembretes ===== */
+.sidebar-mini-btn.needs-backup {
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+.sidebar-mini-btn.notify-on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ===== Modal de atalhos ===== */
+.shortcut-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shortcut-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.shortcut-list li span {
+  margin-left: auto;
+  text-align: right;
+}
+.shortcut-list kbd {
+  font-family: var(--font-main);
+  font-size: 11.5px;
+  font-weight: 600;
+  min-width: 22px;
+  text-align: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}

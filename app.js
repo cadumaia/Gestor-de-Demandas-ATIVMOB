@@ -276,9 +276,12 @@
     function save(data) {
       memoryFallback = data;
       try {
-        window.localStorage.setItem(KEY, JSON.stringify(data));
+        const json = JSON.stringify(data);
+        window.localStorage.setItem(KEY, json);
+        return json.length;
       } catch (_err) {
-        // Fallback silencioso em memória caso storage esteja restrito
+        // Armazenamento cheio ou bloqueado: dados ficam apenas em memória (quem chama decide como avisar)
+        return -1;
       }
     }
 
@@ -329,6 +332,8 @@
         demands,
         docGroups: Array.isArray(s.docGroups) ? s.docGroups : DEFAULT_DOC_GROUPS.map((g) => ({ ...g, createdAt: nowISO() })),
         docItems: Array.isArray(s.docItems) ? s.docItems : [],
+        lastBackupAt: typeof s.lastBackupAt === 'string' ? s.lastBackupAt : '',
+        notifyEnabled: Boolean(s.notifyEnabled),
         nextSeq: Number(s.nextSeq) || (demands.length + 101)
       };
     }
@@ -420,6 +425,8 @@
     type: 'all',
     priority: 'all',
     assignee: 'all',
+    tag: 'all',
+    detailSnapshot: '',
     editingDemandId: null,
     editingSectorId: null,
     tempSectorTypes: [],
@@ -494,6 +501,18 @@
     filterPriority: $('filterPriority'),
     filterAssignee: $('filterAssignee'),
     btnClearFilters: $('btnClearFilters'),
+    filterTag: $('filterTag'),
+    btnExportCsv: $('btnExportCsv'),
+    tagSuggestions: $('tagSuggestions'),
+    btnToggleNotify: $('btnToggleNotify'),
+    notifyBtnLabel: $('notifyBtnLabel'),
+    btnOpenShortcuts: $('btnOpenShortcuts'),
+    modalShortcuts: $('modalShortcuts'),
+    newRecurrence: $('newRecurrence'),
+    newTags: $('newTags'),
+    editRecurrence: $('editRecurrence'),
+    editTags: $('editTags'),
+    btnDuplicateDemand: $('btnDuplicateDemand'),
 
     kanbanBoard: $('kanbanBoard'),
     listView: $('listView'),
@@ -642,8 +661,26 @@
       clearTimeout(persistTimer);
       persistTimer = null;
     }
-    StorageService.save(state);
+    const size = StorageService.save(state);
+    const now = Date.now();
+    if (size < 0) {
+      if (now - lastStorageWarnAt > 60000) {
+        lastStorageWarnAt = now;
+        showToast('Não foi possível salvar no navegador (armazenamento cheio ou bloqueado). Exporte um backup agora.', {
+          variant: 'danger', duration: 9000, actionLabel: 'Exportar', onAction: exportBackup
+        });
+      }
+    } else if (size > STORAGE_WARN_BYTES && !storageSizeWarned) {
+      storageSizeWarned = true;
+      showToast(`Armazenamento local quase cheio (${(size / 1048576).toFixed(1)} MB de ~5 MB). Arquive demandas antigas e exporte um backup.`, {
+        variant: 'warning', duration: 9000, actionLabel: 'Exportar', onAction: exportBackup
+      });
+    }
   }
+
+  const STORAGE_WARN_BYTES = 4 * 1024 * 1024;
+  let lastStorageWarnAt = 0;
+  let storageSizeWarned = false;
 
   window.addEventListener('pagehide', flushPersist);
   window.addEventListener('beforeunload', flushPersist);
@@ -866,14 +903,153 @@
     return state.statusColors[id] || getStatusDef(id).defaultColor;
   }
 
-  function showToast(message) {
+  function showToast(message, opts = {}) {
+    const { actionLabel, onAction, onExpire, variant } = opts;
+    const duration = opts.duration || (actionLabel ? 6000 : 2800);
     const toast = document.createElement('div');
-    toast.className = 'toast';
-    toast.textContent = message;
+    toast.className = `toast${variant ? ` toast-${variant}` : ''}${actionLabel ? ' toast-with-action' : ''}`;
+    const text = document.createElement('span');
+    text.textContent = message;
+    toast.appendChild(text);
+
+    let timer = null;
+    if (actionLabel && onAction) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = actionLabel;
+      btn.addEventListener('click', () => {
+        clearTimeout(timer);
+        toast.remove();
+        onAction();
+      });
+      toast.appendChild(btn);
+    }
     els.toastContainer.appendChild(toast);
-    setTimeout(() => {
+    timer = setTimeout(() => {
       toast.remove();
-    }, 2800);
+      if (onExpire) onExpire();
+    }, duration);
+  }
+
+  // ---------------------------------------------------------
+  // Etiquetas (tags) e Recorrência
+  // ---------------------------------------------------------
+  const RECURRENCE_LABELS = {
+    daily: 'Diária',
+    weekdays: 'Dias úteis',
+    weekly: 'Semanal',
+    biweekly: 'Quinzenal',
+    monthly: 'Mensal'
+  };
+
+  function parseTags(str) {
+    return Array.from(new Set(String(str || '').split(',').map((t) => t.trim()).filter(Boolean))).slice(0, 12);
+  }
+
+  function tagColor(tag) {
+    let h = 0;
+    for (const ch of tag.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const palette = COLOR_PALETTE.slice(1);
+    return palette[h % palette.length];
+  }
+
+  function tagBadgeHTML(tag) {
+    const c = tagColor(tag);
+    return `<span class="badge badge-tag" style="background:${c}22;color:${c};border-color:${c}55">#${escapeHTML(tag)}</span>`;
+  }
+
+  function getAllTags() {
+    const set = new Set();
+    state.demands.forEach((d) => (d.tags || []).forEach((t) => set.add(t)));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }
+
+  function toLocalInputValue(d) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function addRecurrenceStep(date, rule) {
+    const d = new Date(date.getTime());
+    switch (rule) {
+      case 'daily': d.setDate(d.getDate() + 1); break;
+      case 'weekdays':
+        do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
+        break;
+      case 'weekly': d.setDate(d.getDate() + 7); break;
+      case 'biweekly': d.setDate(d.getDate() + 14); break;
+      case 'monthly': {
+        const day = d.getDate();
+        d.setDate(1);
+        d.setMonth(d.getMonth() + 1);
+        const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        d.setDate(Math.min(day, lastDay));
+        break;
+      }
+      default: return null;
+    }
+    return d;
+  }
+
+  // Ao concluir uma demanda recorrente, cria a próxima ocorrência (uma única vez por demanda).
+  function spawnNextRecurrence(demand) {
+    if (!demand.recurrence || !RECURRENCE_LABELS[demand.recurrence] || demand.recurrenceSpawned) return null;
+
+    let nextDue = '';
+    if (demand.dueDate) {
+      const base = new Date(demand.dueDate);
+      if (!Number.isNaN(base.getTime())) {
+        let next = addRecurrenceStep(base, demand.recurrence);
+        let guard = 0;
+        while (next && next.getTime() < Date.now() && guard++ < 500) next = addRecurrenceStep(next, demand.recurrence);
+        if (next) nextDue = toLocalInputValue(next);
+      }
+    }
+
+    const openStatuses = getActiveStatuses().filter((s) => !isDoneStatus(s.id));
+    const startStatus = openStatuses.some((s) => s.id === 'triagem') ? 'triagem' : (openStatuses[0] ? openStatuses[0].id : 'triagem');
+    const label = RECURRENCE_LABELS[demand.recurrence];
+    const clone = {
+      ...JSON.parse(JSON.stringify(demand)),
+      id: `DEM-${state.nextSeq++}`,
+      status: startStatus,
+      dueDate: nextDue,
+      archived: false,
+      archivedAt: '',
+      recurrenceSpawned: false,
+      recurrenceOf: demand.recurrenceOf || demand.id,
+      checklist: (demand.checklist || []).map((c) => ({ text: c.text, done: false })),
+      logs: [{ time: nowISO(), text: `Gerada automaticamente pela recorrência (${label}) a partir de ${demand.id}.` }],
+      createdAt: nowISO()
+    };
+
+    demand.recurrenceSpawned = true;
+    demand.logs = demand.logs || [];
+    demand.logs.unshift({
+      time: nowISO(),
+      text: `Próxima ocorrência criada: ${clone.id}${nextDue ? ` (prazo ${formatDateTimeBR(nextDue)})` : ''}.`
+    });
+    state.demands.unshift(clone);
+    return clone;
+  }
+
+  function duplicateDemand(d) {
+    const copy = JSON.parse(JSON.stringify(d));
+    copy.id = `DEM-${state.nextSeq++}`;
+    copy.title = `${d.title} (cópia)`;
+    copy.archived = false;
+    copy.archivedAt = '';
+    copy.recurrenceSpawned = false;
+    delete copy.recurrenceOf;
+    copy.checklist = (d.checklist || []).map((c) => ({ text: c.text, done: false }));
+    copy.logs = [{ time: nowISO(), text: `Demanda duplicada a partir de ${d.id}.` }];
+    copy.createdAt = nowISO();
+    state.demands.unshift(copy);
+    persist();
+    renderAll();
+    openDetailModal(copy.id);
+    showToast(`Cópia ${copy.id} criada`);
   }
 
   function getScopedDemands(includeArchived = false) {
@@ -931,6 +1107,7 @@
       if (uiState.type !== 'all' && d.type !== uiState.type) return false;
       if (uiState.priority !== 'all' && d.priority !== uiState.priority) return false;
       if (uiState.assignee !== 'all' && d.assignee !== uiState.assignee) return false;
+      if (uiState.tag !== 'all' && !(d.tags || []).includes(uiState.tag)) return false;
 
       if (uiState.kpiFilter === 'active' && isDoneStatus(d.status)) return false;
       if (uiState.kpiFilter === 'urgent' && (isDoneStatus(d.status) || !['Urgente', 'Alta'].includes(d.priority))) return false;
@@ -944,7 +1121,7 @@
       if (q) {
         const sector = getSector(d.sectorId);
         const haystack = [
-          d.id, d.client, d.title, d.type, d.description, d.channel, d.assignee, sector ? sector.name : ''
+          d.id, d.client, d.title, d.type, d.description, d.channel, d.assignee, sector ? sector.name : '', (d.tags || []).join(' ')
         ].join(' ').toLowerCase();
         if (!haystack.includes(q)) return false;
       }
@@ -1187,11 +1364,24 @@
     els.filterAssignee.value = state.team.includes(prevAssignee) ? prevAssignee : 'all';
     uiState.assignee = els.filterAssignee.value;
 
+    const tagSet = new Set();
+    scoped.forEach((d) => (d.tags || []).forEach((t) => tagSet.add(t)));
+    const prevTag = uiState.tag;
+    els.filterTag.innerHTML = '<option value="all">Todas etiquetas</option>' + Array.from(tagSet)
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+      .map((t) => `<option value="${escapeHTML(t)}">#${escapeHTML(t)}</option>`)
+      .join('');
+    els.filterTag.value = tagSet.has(prevTag) ? prevTag : 'all';
+    uiState.tag = els.filterTag.value;
+    els.filterTag.classList.toggle('hidden', tagSet.size === 0);
+    els.tagSuggestions.innerHTML = getAllTags().map((t) => `<option value="${escapeHTML(t)}"></option>`).join('');
+
     const hasFilters = Boolean(
       uiState.search.trim() ||
       uiState.type !== 'all' ||
       uiState.priority !== 'all' ||
       uiState.assignee !== 'all' ||
+      uiState.tag !== 'all' ||
       uiState.kpiFilter
     );
     els.btnClearFilters.classList.toggle('hidden', !hasFilters);
@@ -1481,12 +1671,19 @@
     const doneChecks = (d.checklist || []).filter((c) => c.done).length;
 
     const showSectorBadge = state.activeSectorId === 'all';
+    const tagsHTML = (d.tags || []).map(tagBadgeHTML).join('');
+    const recurLabel = d.recurrence && RECURRENCE_LABELS[d.recurrence];
+    const recurHTML = recurLabel ? `<span class="badge badge-recur" title="Recorrência: ${recurLabel}">↻ ${recurLabel}</span>` : '';
+    const idleDays = (!isDoneStatus(d.status) && !d.archived) ? Math.floor((Date.now() - lastActivityTime(d)) / 86400000) : 0;
+    const idleHTML = idleDays >= 3 ? `<span class="idle-tag" title="Sem atualização há ${idleDays} dias">⏸ ${idleDays}d</span>` : '';
 
     card.innerHTML = `
       <div class="card-badges">
         ${showSectorBadge ? `<span class="badge badge-sector"><span class="badge-sector-dot" style="background:${sector.color}"></span>${escapeHTML(sector.name)}</span>` : ''}
         <span class="badge badge-type">${escapeHTML(d.type)}</span>
         <span class="badge badge-prio-${escapeHTML(d.priority)}">${escapeHTML(d.priority)}</span>
+        ${recurHTML}
+        ${tagsHTML}
       </div>
       <div class="card-client">${escapeHTML(d.client)}</div>
       <div class="card-title">${escapeHTML(d.title)}</div>
@@ -1495,6 +1692,7 @@
           ${d.archived ? '<span class="badge badge-type">Arquivada</span>' : ''}
       ${d.dueDate ? `<span class="due-tag ${dueClass}">${formatDateTimeBR(d.dueDate)}</span>` : ''}
           ${totalChecks > 0 ? `<span title="Checklist">☑ ${doneChecks}/${totalChecks}</span>` : ''}
+          ${idleHTML}
         </div>
         <span class="avatar-pill" title="Responsável: ${escapeHTML(d.assignee)}">${escapeHTML(getInitials(d.assignee))}</span>
       </div>
@@ -1595,15 +1793,17 @@
     if (!demand || demand.status === newStatus) return;
     const oldLabel = getStatusDef(demand.status).label;
     const newLabel = getStatusDef(newStatus).label;
+    const wasDone = isDoneStatus(demand.status);
     demand.status = newStatus;
     demand.logs = demand.logs || [];
     demand.logs.unshift({
       time: nowISO(),
       text: `Status alterado de "${oldLabel}" para "${newLabel}".`
     });
+    const next = (!wasDone && isDoneStatus(newStatus)) ? spawnNextRecurrence(demand) : null;
     persist();
     renderAll();
-    showToast(`Movido para ${newLabel}`);
+    showToast(next ? `Movido para ${newLabel} · próxima ocorrência ${next.id} criada` : `Movido para ${newLabel}`);
   }
 
   function updateDemandSector(demandId, newSectorId) {
@@ -1911,6 +2111,8 @@
       assignee: els.newAssignee.value,
       dueDate: els.newDueDate.value || '',
       description: els.newDescription.value.trim(),
+      recurrence: els.newRecurrence.value || '',
+      tags: parseTags(els.newTags.value),
       checklist: uiState.pendingChecklist.length ? uiState.pendingChecklist : [],
       logs: [
         { time: nowISO(), text: `Demanda criada no setor "${getSector(sectorId).name}"${tabId ? ` (Aba: ${getTabLabel(sectorId, tabId)})` : ''}.` }
@@ -1947,6 +2149,8 @@
     els.editPriority.value = d.priority || 'Normal';
     els.editDueDate.value = d.dueDate || '';
     els.editDescription.value = d.description || '';
+    els.editRecurrence.value = d.recurrence || '';
+    els.editTags.value = (d.tags || []).join(', ');
     els.detailCreatedAt.textContent = `Criada em ${formatDateTimeBR(d.createdAt)}`;
     els.btnArchiveDemand.textContent = d.archived ? 'Restaurar do arquivo' : 'Arquivar';
     els.btnArchiveDemand.classList.toggle('hidden', !d.archived && !isDoneStatus(d.status));
@@ -1957,6 +2161,32 @@
 
     els.modalDetailDemand.classList.remove('hidden');
     syncAllStatusColorWidgets();
+    uiState.detailSnapshot = getDetailFormSnapshot();
+  }
+
+  // Controle de alterações não salvas no modal de detalhes
+  function getDetailFormSnapshot() {
+    return JSON.stringify([
+      els.editSector.value, els.editTab.value, els.editType.value, els.editClient.value,
+      els.editChannel.value, els.editTitle.value, els.editStatus.value, els.editPriority.value,
+      els.editAssignee.value, els.editDueDate.value, els.editDescription.value,
+      els.editRecurrence.value, els.editTags.value
+    ]);
+  }
+
+  function isDetailDirty() {
+    return !els.modalDetailDemand.classList.contains('hidden') &&
+      Boolean(uiState.detailSnapshot) &&
+      getDetailFormSnapshot() !== uiState.detailSnapshot;
+  }
+
+  function requestCloseModal(id) {
+    if (id === 'modalDetailDemand' && isDetailDirty() &&
+      !window.confirm('Há alterações não salvas nesta demanda. Deseja descartá-las?')) {
+      return false;
+    }
+    closeModal(id);
+    return true;
   }
 
   function updateChecklistProgress(demand) {
@@ -2001,6 +2231,7 @@
 
     const newSectorId = els.editSector.value;
     const newStatus = els.editStatus.value;
+    const wasDone = isDoneStatus(d.status);
     const newHasTabs = getDemandSectorTabs(newSectorId).length > 0;
     const oldTabId = getDemandTabId(d);
     const newTabId = newHasTabs ? (els.editTab.value || getDemandSectorTabs(newSectorId)[0].id) : '';
@@ -2038,11 +2269,16 @@
     d.assignee = els.editAssignee.value;
     d.dueDate = els.editDueDate.value || '';
     d.description = els.editDescription.value.trim();
+    if ((d.recurrence || '') !== els.editRecurrence.value) d.recurrenceSpawned = false;
+    d.recurrence = els.editRecurrence.value || '';
+    d.tags = parseTags(els.editTags.value);
+    const next = (!wasDone && isDoneStatus(newStatus)) ? spawnNextRecurrence(d) : null;
 
     persist();
+    uiState.detailSnapshot = '';
     closeModal('modalDetailDemand');
     renderAll();
-    showToast('Alterações salvas');
+    showToast(next ? `Alterações salvas · próxima ocorrência ${next.id} criada` : 'Alterações salvas');
   }
 
   // ---------------------------------------------------------
@@ -2543,13 +2779,24 @@
   }
 
   async function deleteDocItem(docId) {
-    const it = state.docItems.find((d) => d.id === docId);
-    if (!it) return;
-    if (it.kind === 'file') await DocFileStore.remove(it.id);
-    state.docItems = state.docItems.filter((d) => d.id !== docId);
+    const idx = state.docItems.findIndex((d) => d.id === docId);
+    if (idx < 0) return;
+    const [it] = state.docItems.splice(idx, 1);
     persist();
     renderAll();
-    showToast('Anexo removido');
+    showToast('Anexo removido', {
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        state.docItems.splice(Math.min(idx, state.docItems.length), 0, it);
+        persist();
+        renderAll();
+        showToast('Anexo restaurado');
+      },
+      // O arquivo binário só é apagado do IndexedDB depois que o prazo de "Desfazer" expira
+      onExpire: () => {
+        if (it.kind === 'file' && !state.docItems.some((x) => x.id === it.id)) DocFileStore.remove(it.id);
+      }
+    });
   }
 
   // ---------------------------------------------------------
@@ -2591,34 +2838,285 @@
   }
 
   // ---------------------------------------------------------
-  // Exportar / Importar JSON
+  // Exportar / Importar JSON (inclui arquivos da Documentação)
   // ---------------------------------------------------------
-  function exportBackup() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `backup-suporte-kanban-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = filename;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
-    showToast('Backup JSON exportado');
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  function blobToDataURL(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function dataURLToBlob(dataUrl) {
+    const resp = await fetch(dataUrl);
+    return resp.blob();
+  }
+
+  async function exportBackup() {
+    const files = {};
+    let missing = 0;
+    const fileItems = (state.docItems || []).filter((it) => it.kind === 'file');
+    if (fileItems.length) showToast(`Preparando backup com ${fileItems.length} arquivo(s)...`);
+    for (const it of fileItems) {
+      const blob = await DocFileStore.get(it.id);
+      if (blob) files[it.id] = await blobToDataURL(blob);
+      else missing++;
+    }
+
+    state.lastBackupAt = nowISO();
+    flushPersist();
+    const payload = { ...state, backupFormat: 3, exportedAt: nowISO(), files };
+    downloadBlob(
+      new Blob([JSON.stringify(payload)], { type: 'application/json' }),
+      `backup-suporte-kanban-${new Date().toISOString().slice(0, 10)}.json`
+    );
+    renderBackupReminder();
+    const savedFiles = Object.keys(files).length;
+    showToast(`Backup exportado${savedFiles ? ` com ${savedFiles} arquivo(s)` : ''}${missing ? ` · ${missing} arquivo(s) não encontrado(s) neste navegador` : ''}`,
+      missing ? { variant: 'warning', duration: 6000 } : {});
   }
 
   function importBackup(file) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      let parsed;
       try {
-        const parsed = JSON.parse(String(reader.result));
-        state = StorageService.normalizeState(parsed);
-        persist();
-        renderAll();
-        showToast('Backup importado com sucesso');
+        parsed = JSON.parse(String(reader.result));
       } catch (_err) {
-        showToast('Arquivo JSON inválido');
+        showToast('Arquivo JSON inválido', { variant: 'danger' });
+        return;
       }
+      if (!parsed || !Array.isArray(parsed.demands)) {
+        showToast('Arquivo não parece ser um backup deste app', { variant: 'danger' });
+        return;
+      }
+      const files = (parsed.files && typeof parsed.files === 'object') ? parsed.files : null;
+      const fileCount = files ? Object.keys(files).length : 0;
+      const msg = `Importar este backup (${parsed.demands.length} demanda(s)${fileCount ? `, ${fileCount} arquivo(s)` : ''}) vai SUBSTITUIR os dados atuais. Continuar?`;
+      if (!window.confirm(msg)) return;
+
+      delete parsed.files;
+      delete parsed.backupFormat;
+      delete parsed.exportedAt;
+
+      let restored = 0;
+      if (files) {
+        for (const [id, dataUrl] of Object.entries(files)) {
+          try {
+            await DocFileStore.put(id, await dataURLToBlob(dataUrl));
+            restored++;
+          } catch (_e) { /* arquivo corrompido: ignora */ }
+        }
+      }
+
+      state = StorageService.normalizeState(parsed);
+      persist();
+      renderAll();
+      renderBackupReminder();
+      renderNotifyButton();
+      showToast(`Backup importado${restored ? ` · ${restored} arquivo(s) restaurado(s)` : ''}`);
     };
     reader.readAsText(file);
+  }
+
+  function renderBackupReminder() {
+    const last = state.lastBackupAt ? new Date(state.lastBackupAt).getTime() : 0;
+    const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
+    els.btnExportJson.classList.toggle('needs-backup', days === null || days >= 7);
+    els.btnExportJson.title = days === null
+      ? 'Nenhum backup exportado ainda. Clique para exportar (inclui os arquivos da Documentação).'
+      : `Último backup há ${days} dia(s). Clique para exportar (inclui os arquivos da Documentação).`;
+    return days;
+  }
+
+  // ---------------------------------------------------------
+  // Exportar CSV (Excel) das demandas filtradas
+  // ---------------------------------------------------------
+  const CSV_DATE_FMT = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+  function csvDate(value) {
+    if (!value) return '';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? value : CSV_DATE_FMT.format(d);
+  }
+
+  function exportCsv() {
+    const rows = getFilteredDemands();
+    if (!rows.length) { showToast('Nenhuma demanda para exportar com os filtros atuais'); return; }
+    const header = ['ID', 'Aba', 'Cliente', 'Título', 'Tipo', 'Status', 'Prioridade', 'Responsável', 'Canal', 'Prazo',
+      'Etiquetas', 'Recorrência', 'Checklist', 'Criada em', 'Arquivada', 'Descrição'];
+    const esc = (v) => {
+      const s = String(v ?? '');
+      return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = rows.map((d) => {
+      const total = (d.checklist || []).length;
+      const done = (d.checklist || []).filter((c) => c.done).length;
+      return [
+        d.id, getTabLabel(d.sectorId, getDemandTabId(d)), d.client, d.title, d.type, getStatusDef(d.status).label,
+        d.priority, d.assignee, d.channel, csvDate(d.dueDate), (d.tags || []).join(', '),
+        RECURRENCE_LABELS[d.recurrence] || '', total ? `${done}/${total}` : '', csvDate(d.createdAt),
+        d.archived ? 'Sim' : 'Não', d.description
+      ].map(esc).join(';');
+    });
+    const csv = `\uFEFF${[header.join(';'), ...lines].join('\r\n')}`;
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `demandas-${new Date().toISOString().slice(0, 10)}.csv`);
+    showToast(`${rows.length} demanda(s) exportada(s) em CSV`);
+  }
+
+  // ---------------------------------------------------------
+  // Lembretes de Prazo (Notificações do navegador)
+  // ---------------------------------------------------------
+  const NOTIFIED_KEY = 'suporteflow_notified_v1';
+  const notifiedMap = (() => {
+    try { return JSON.parse(localStorage.getItem(NOTIFIED_KEY)) || {}; } catch (_e) { return {}; }
+  })();
+
+  function canNotify() {
+    return 'Notification' in window && Notification.permission === 'granted' && state.notifyEnabled;
+  }
+
+  function renderNotifyButton() {
+    const supported = 'Notification' in window;
+    const on = canNotify();
+    els.btnToggleNotify.classList.toggle('notify-on', on);
+    els.notifyBtnLabel.textContent = on ? 'Lembretes ✓' : 'Lembretes';
+    els.btnToggleNotify.title = !supported
+      ? 'Este navegador não suporta notificações'
+      : on ? 'Lembretes de prazo ativados (clique para desativar)' : 'Ativar lembretes de prazo no navegador';
+  }
+
+  async function toggleNotifications() {
+    if (!('Notification' in window)) { showToast('Este navegador não suporta notificações'); return; }
+    if (canNotify()) {
+      state.notifyEnabled = false;
+      persist();
+      renderNotifyButton();
+      showToast('Lembretes de prazo desativados');
+      return;
+    }
+    let perm = Notification.permission;
+    if (perm === 'default') perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      state.notifyEnabled = false;
+      persist();
+      renderNotifyButton();
+      showToast('Permissão de notificação bloqueada no navegador', { variant: 'warning' });
+      return;
+    }
+    state.notifyEnabled = true;
+    persist();
+    renderNotifyButton();
+    showToast('Lembretes ativados: aviso 30 min antes e ao vencer o prazo');
+    checkDueReminders();
+  }
+
+  function checkDueReminders() {
+    if (!canNotify()) return;
+    const now = Date.now();
+    const pending = [];
+    state.demands.forEach((d) => {
+      if (d.archived || isDoneStatus(d.status) || !d.dueDate) return;
+      const due = new Date(d.dueDate).getTime();
+      if (Number.isNaN(due)) return;
+      const kind = due < now ? 'overdue' : (due - now <= 30 * 60000 ? 'soon' : null);
+      if (!kind) return;
+      const key = `${d.id}|${d.dueDate}|${kind}`;
+      if (notifiedMap[key]) return;
+      notifiedMap[key] = now;
+      pending.push({ d, kind, key });
+    });
+
+    try {
+      if (pending.length > 3) {
+        const overdue = pending.filter((p) => p.kind === 'overdue').length;
+        const n = new Notification('Prazos de demandas', {
+          body: `${overdue} vencida(s) e ${pending.length - overdue} vencendo em até 30 min.`,
+          tag: 'suporteflow-summary'
+        });
+        n.onclick = () => { window.focus(); uiState.kpiFilter = 'due'; renderAll(); n.close(); };
+      } else {
+        pending.forEach(({ d, kind, key }) => {
+          const n = new Notification(kind === 'overdue' ? `Prazo vencido · ${d.id}` : `Vence em até 30 min · ${d.id}`, {
+            body: `${d.client} — ${d.title}\nPrazo: ${formatDateTimeBR(d.dueDate)}`,
+            tag: key
+          });
+          n.onclick = () => { window.focus(); openDetailModal(d.id); n.close(); };
+        });
+      }
+    } catch (_e) { /* alguns navegadores exigem service worker para notificar */ }
+
+    Object.keys(notifiedMap).forEach((k) => { if (now - notifiedMap[k] > 30 * 86400000) delete notifiedMap[k]; });
+    try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notifiedMap)); } catch (_e) { /* ignora */ }
+  }
+
+  function showStartupSummary() {
+    const now = Date.now();
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
+    let overdue = 0;
+    let today = 0;
+    state.demands.forEach((d) => {
+      if (d.archived || isDoneStatus(d.status) || !d.dueDate) return;
+      const due = new Date(d.dueDate).getTime();
+      if (Number.isNaN(due)) return;
+      if (due < now) overdue++;
+      else if (due <= endOfDay.getTime()) today++;
+    });
+    if (overdue || today) {
+      const parts = [];
+      if (overdue) parts.push(`${overdue} vencida(s)`);
+      if (today) parts.push(`${today} vencendo hoje`);
+      showToast(`Atenção: ${parts.join(' e ')}`, {
+        variant: overdue ? 'danger' : 'warning',
+        duration: 8000,
+        actionLabel: 'Ver',
+        onAction: () => { uiState.kpiFilter = 'due'; renderAll(); }
+      });
+    }
+    const backupDays = renderBackupReminder();
+    if (state.demands.length && (backupDays === null || backupDays >= 7)) {
+      showToast(backupDays === null ? 'Você ainda não exportou nenhum backup' : `Último backup há ${backupDays} dias`, {
+        variant: 'warning', duration: 8000, actionLabel: 'Exportar agora', onAction: exportBackup
+      });
+    }
+  }
+
+  // ---------------------------------------------------------
+  // Atalhos: troca de sub-aba e visualização
+  // ---------------------------------------------------------
+  function switchToSubTab(index) {
+    const sectorId = (state.activeSectorId !== 'all' && getSectorTabs(state.activeSectorId).length)
+      ? state.activeSectorId
+      : (state.sectors.find((s) => getSectorTabs(s.id).length) || {}).id;
+    if (!sectorId) return;
+    const tab = getSectorTabs(sectorId)[index];
+    if (!tab) return;
+    state.activeSectorId = sectorId;
+    state.activeSectorTab = tab.id;
+    uiState.type = 'all';
+    uiState.expandedSectors.add(sectorId);
+    persist();
+    renderAll();
+  }
+
+  function getOpenModalId() {
+    const order = ['modalShortcuts', 'modalNewColumn', 'modalDocGroup', 'modalDocItem', 'modalSector', 'modalTeam', 'modalNewDemand', 'modalDetailDemand'];
+    return order.find((id) => $(id) && !$(id).classList.contains('hidden')) || null;
   }
 
   // ---------------------------------------------------------
@@ -2717,11 +3215,19 @@
       uiState.assignee = e.target.value;
       renderAll();
     });
+    els.filterTag.addEventListener('change', (e) => {
+      uiState.tag = e.target.value;
+      renderAll();
+    });
+    els.btnExportCsv.addEventListener('click', exportCsv);
+    els.btnToggleNotify.addEventListener('click', toggleNotifications);
+    els.btnOpenShortcuts.addEventListener('click', () => els.modalShortcuts.classList.remove('hidden'));
     els.btnClearFilters.addEventListener('click', () => {
       uiState.search = '';
       uiState.type = 'all';
       uiState.priority = 'all';
       uiState.assignee = 'all';
+      uiState.tag = 'all';
       uiState.kpiFilter = null;
       els.filterSearch.value = '';
       els.filterPriority.value = 'all';
@@ -2748,11 +3254,11 @@
 
     // Fechar modais via data-close-modal e clique no backdrop
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+      btn.addEventListener('click', () => requestCloseModal(btn.dataset.closeModal));
     });
     document.querySelectorAll('.modal-overlay').forEach((overlay) => {
       overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) overlay.classList.add('hidden');
+        if (e.target === overlay) requestCloseModal(overlay.id);
       });
     });
 
@@ -2845,14 +3351,31 @@
       showToast(d.archived ? `Demanda ${d.id} arquivada` : `Demanda ${d.id} restaurada`);
     });
 
-    els.btnDeleteDemand.addEventListener('click', () => {
-      const d = state.demands.find((item) => item.id === uiState.editingDemandId);
+    els.btnDuplicateDemand.addEventListener('click', () => {
+      const d = getEditingDemand();
       if (!d) return;
-      state.demands = state.demands.filter((item) => item.id !== d.id);
+      if (isDetailDirty() && !window.confirm('A cópia usará os dados já salvos; as alterações não salvas serão descartadas. Continuar?')) return;
+      duplicateDemand(d);
+    });
+
+    els.btnDeleteDemand.addEventListener('click', () => {
+      const d = getEditingDemand();
+      if (!d) return;
+      const idx = state.demands.indexOf(d);
+      state.demands.splice(idx, 1);
       persist();
+      uiState.detailSnapshot = '';
       closeModal('modalDetailDemand');
       renderAll();
-      showToast(`Demanda ${d.id} excluída`);
+      showToast(`Demanda ${d.id} excluída`, {
+        actionLabel: 'Desfazer',
+        onAction: () => {
+          state.demands.splice(Math.min(idx, state.demands.length), 0, d);
+          persist();
+          renderAll();
+          showToast(`Demanda ${d.id} restaurada`);
+        }
+      });
     });
 
     // Form Setor
@@ -2924,26 +3447,55 @@
     // Atalhos de Teclado
     document.addEventListener('keydown', (e) => {
       const tag = (e.target.tagName || '').toLowerCase();
-      const isTyping = ['input', 'textarea', 'select'].includes(tag);
+      const isTyping = ['input', 'textarea', 'select'].includes(tag) || e.target.isContentEditable;
+      const openModal = getOpenModalId();
 
       if (e.key === 'Escape') {
         closeColumnColorPopover();
-        ['modalSector', 'modalTeam', 'modalNewDemand', 'modalDetailDemand', 'modalDocGroup', 'modalDocItem'].forEach((id) => {
-          if (!$(id).classList.contains('hidden')) closeModal(id);
-        });
+        if (openModal) requestCloseModal(openModal);
         return;
       }
 
-      if (isTyping) return;
+      // Ctrl+Enter: salva o formulário do modal aberto
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && openModal) {
+        const formByModal = {
+          modalNewDemand: els.formNewDemand,
+          modalDetailDemand: els.formEditDemand,
+          modalDocGroup: els.formDocGroup,
+          modalDocItem: els.formDocItem,
+          modalSector: els.formSector
+        };
+        const form = formByModal[openModal];
+        if (form) {
+          e.preventDefault();
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else form.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+        return;
+      }
 
-      if (e.key === '/') {
+      if (isTyping || openModal || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const key = e.key.toLowerCase();
+      if (e.key === '?') {
+        e.preventDefault();
+        els.modalShortcuts.classList.remove('hidden');
+      } else if (e.key === '/') {
         e.preventDefault();
         if (isDocsTabActive()) els.docsSearch.focus();
         else els.filterSearch.focus();
-      } else if (e.key.toLowerCase() === 'n') {
+      } else if (key === 'n') {
         e.preventDefault();
         if (isDocsTabActive()) openDocItemModal(null);
         else openNewDemandModal('triagem');
+      } else if (['k', 'l', 'c'].includes(key) && !isDocsTabActive()) {
+        e.preventDefault();
+        setActiveView({ k: 'kanban', l: 'list', c: 'calendar' }[key]);
+        persist();
+        renderAll();
+      } else if (/^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        switchToSubTab(Number(e.key) - 1);
       }
     });
   }
@@ -2951,4 +3503,8 @@
   // Inicialização
   bindEvents();
   renderAll();
+  renderNotifyButton();
+  showStartupSummary();
+  checkDueReminders();
+  setInterval(checkDueReminders, 60000);
 })();

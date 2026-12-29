@@ -1535,6 +1535,7 @@
     try { w = localStorage.getItem('kanbanColWidth') || w; dens = localStorage.getItem('kanbanDensity') || dens; } catch (_e) {}
     if (!widths[w]) w = 'normal';
     els.kanbanBoard.style.setProperty('--col-width', widths[w]);
+    els.kanbanBoard.dataset.colWidth = w;
     els.kanbanBoard.dataset.density = dens;
     document.querySelectorAll('[data-col-width]').forEach((b) => b.classList.toggle('active', b.dataset.colWidth === w));
     document.querySelectorAll('[data-card-density]').forEach((b) => b.classList.toggle('active', b.dataset.cardDensity === dens));
